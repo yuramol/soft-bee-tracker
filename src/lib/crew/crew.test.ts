@@ -9,6 +9,7 @@ import {
   DEFAULT_CREW_FILTERS,
   filterMembers,
   getCrewPermissions,
+  getFullName,
   getMemberProfileHref,
   getPositions,
   getVisibleLeaveRequests,
@@ -59,6 +60,22 @@ const CREW = [
   member({ id: 'm3', managerIds: ['other'], role: 'manager', position: 'Project manager', status: 'pending' })
 ];
 
+describe('getFullName', () => {
+  it('shows the full name without abbreviating it', () => {
+    expect(getFullName({ firstName: ' Andrii ', lastName: 'Melnyk', email: 'andrii@softbee.dev' })).toBe('Andrii Melnyk');
+  });
+
+  it('falls back to the email when either name is missing', () => {
+    expect(getFullName({ firstName: 'Andrii', lastName: ' ', email: 'andrii@softbee.dev' })).toBe('andrii@softbee.dev');
+    expect(getFullName({ firstName: '', lastName: 'Melnyk', email: 'andrii@softbee.dev' })).toBe('andrii@softbee.dev');
+  });
+
+  it('shows whatever name there is when the email was not sent', () => {
+    expect(getFullName({ firstName: 'Andrii', lastName: 'Melnyk', email: null })).toBe('Andrii Melnyk');
+    expect(getFullName({ firstName: 'Andrii', lastName: '', email: null })).toBe('Andrii');
+  });
+});
+
 describe('getVisibleMembers', () => {
   it('shows everyone to an admin', () => {
     expect(getVisibleMembers(CREW, { id: 'x', role: 'admin' })).toHaveLength(3);
@@ -88,14 +105,20 @@ describe('getCrewPermissions', () => {
 });
 
 describe('filterMembers', () => {
+  it('shows only active members by default', () => {
+    expect(filterMembers(CREW, DEFAULT_CREW_FILTERS).map((item) => item.id)).toEqual(['m1']);
+  });
+
   it('matches name or email case-insensitively', () => {
-    expect(filterMembers(CREW, { ...DEFAULT_CREW_FILTERS, query: ' TARAS ' }).map((item) => item.id)).toEqual(['m2']);
-    expect(filterMembers(CREW, { ...DEFAULT_CREW_FILTERS, query: 'iryna@' }).map((item) => item.id)).toEqual(['m1', 'm3']);
+    expect(filterMembers(CREW, { ...DEFAULT_CREW_FILTERS, status: 'all', query: ' TARAS ' }).map((item) => item.id)).toEqual(['m2']);
+    expect(filterMembers(CREW, { ...DEFAULT_CREW_FILTERS, status: 'all', query: 'iryna@' }).map((item) => item.id)).toEqual(['m1', 'm3']);
   });
 
   it('combines role, position and status filters', () => {
     expect(filterMembers(CREW, { ...DEFAULT_CREW_FILTERS, role: 'worker', status: 'blocked' }).map((item) => item.id)).toEqual(['m2']);
-    expect(filterMembers(CREW, { ...DEFAULT_CREW_FILTERS, position: 'Project manager' }).map((item) => item.id)).toEqual(['m3']);
+    expect(filterMembers(CREW, { ...DEFAULT_CREW_FILTERS, status: 'all', position: 'Project manager' }).map((item) => item.id)).toEqual([
+      'm3'
+    ]);
   });
 });
 

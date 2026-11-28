@@ -26,9 +26,9 @@ function buildProject(overrides: Partial<Project>): Project {
 }
 
 describe('getProfileDisplayName', () => {
-  it('prefers the full name and falls back to the username', () => {
-    expect(getProfileDisplayName({ firstName: 'Mykola', lastName: 'Bobryk', username: 'mb' })).toBe('Mykola Bobryk');
-    expect(getProfileDisplayName({ firstName: ' ', lastName: '', username: 'mb' })).toBe('mb');
+  it('prefers the full name and falls back to the email', () => {
+    expect(getProfileDisplayName({ firstName: 'Mykola', lastName: 'Bobryk', email: 'mb@softbee.dev' })).toBe('Mykola Bobryk');
+    expect(getProfileDisplayName({ firstName: ' ', lastName: '', email: 'mb@softbee.dev' })).toBe('mb@softbee.dev');
   });
 });
 

@@ -7,21 +7,23 @@ import {
   buildProjectHref,
   canBeProjectManager,
   containsSecret,
+  DEFAULT_PROJECT_FILTERS,
   filterProjects,
   getAddableMembers,
   getDescriptionSummary,
   getManagerCandidates,
+  getManagerOptions,
   getOrderedMembers,
   getProjectAccess,
   getProjectChanges,
   getProjectsPermissions,
-  getShortName,
   getVisibleProjects,
   hasSecretUrlParams,
   isProjectNameTaken,
   parseDescription,
   parseProjectParams,
   summarizeProjectTime,
+  type ProjectFilters,
   type ProjectUpdateValues,
   type ProjectViewer
 } from '@/lib/projects/projects';
@@ -46,6 +48,7 @@ function person(overrides: Partial<ProjectPerson>): ProjectPerson {
     id: 'm1',
     firstName: 'Iryna',
     lastName: 'Shevchenko',
+    email: 'iryna@softbee.dev',
     role: 'worker',
     position: 'Frontend engineer',
     status: 'active',
@@ -158,19 +161,55 @@ describe('getVisibleProjects', () => {
 
 describe('filterProjects', () => {
   const projects = [
-    project({ id: 'b', name: 'Nova Mobile', description: 'Booking app' }),
+    project({ id: 'b', name: 'Nova Mobile', description: 'Booking app', managerId: 'mgr2' }),
     project({ id: 'a', name: 'Atlas CRM', description: 'Sales platform' }),
     project({ id: 'c', name: 'Legacy', status: 'archived' })
   ];
 
-  it('filters by status and sorts by name', () => {
-    expect(filterProjects(projects, { query: '', status: 'active' }).map((item) => item.id)).toEqual(['a', 'b']);
-    expect(filterProjects(projects, { query: '', status: 'archived' }).map((item) => item.id)).toEqual(['c']);
+  function filteredIds(filters: Partial<ProjectFilters>): string[] {
+    return filterProjects(projects, { ...DEFAULT_PROJECT_FILTERS, ...filters }).map((item) => item.id);
+  }
+
+  it('shows active projects by default and sorts by name', () => {
+    expect(filteredIds({})).toEqual(['a', 'b']);
+  });
+
+  it('filters by status, or shows every status with all', () => {
+    expect(filteredIds({ status: 'archived' })).toEqual(['c']);
+    expect(filteredIds({ status: 'all' })).toEqual(['a', 'c', 'b']);
   });
 
   it('matches name or description case-insensitively', () => {
-    expect(filterProjects(projects, { query: ' booking ', status: 'active' }).map((item) => item.id)).toEqual(['b']);
-    expect(filterProjects(projects, { query: 'atlas', status: 'active' }).map((item) => item.id)).toEqual(['a']);
+    expect(filteredIds({ query: ' booking ' })).toEqual(['b']);
+    expect(filteredIds({ query: 'atlas' })).toEqual(['a']);
+  });
+
+  it('filters by manager together with status and search', () => {
+    expect(filteredIds({ managerId: 'mgr' })).toEqual(['a']);
+    expect(filteredIds({ managerId: 'mgr', status: 'all' })).toEqual(['a', 'c']);
+    expect(filteredIds({ managerId: 'mgr', status: 'all', query: 'legacy' })).toEqual(['c']);
+    expect(filteredIds({ managerId: 'mgr2', query: 'atlas' })).toEqual([]);
+  });
+});
+
+describe('getManagerOptions', () => {
+  it('lists each responsible manager once, by full name', () => {
+    const projects = [
+      project({ id: 'a', managerId: 'm2' }),
+      project({ id: 'b', managerId: 'm1' }),
+      project({ id: 'c', managerId: 'm2' }),
+      project({ id: 'd', managerId: null }),
+      project({ id: 'e', managerId: 'gone' })
+    ];
+    const peopleById = new Map([
+      ['m1', person({ id: 'm1', firstName: 'Olena', lastName: 'Koval', role: 'manager' })],
+      ['m2', person({ id: 'm2', firstName: '', lastName: '', email: 'mark@softbee.dev', role: 'manager' })]
+    ]);
+
+    expect(getManagerOptions(projects, peopleById)).toEqual([
+      { value: 'm2', label: 'mark@softbee.dev' },
+      { value: 'm1', label: 'Olena Koval' }
+    ]);
   });
 });
 
@@ -331,12 +370,5 @@ describe('secret detection', () => {
     expect(containsSecret('use ghp_abcdefghijklmnopqrstuvwxyz0123')).toBe(true);
     expect(containsSecret('see https://example.com/?secret=1 for access')).toBe(true);
     expect(containsSecret('Reset your password in the vault. Docs: https://docs.softbee.dev/atlas')).toBe(false);
-  });
-});
-
-describe('getShortName', () => {
-  it('shortens the last name to an initial', () => {
-    expect(getShortName({ firstName: 'Andrii', lastName: 'Melnyk' })).toBe('Andrii M.');
-    expect(getShortName({ firstName: 'Andrii', lastName: '' })).toBe('Andrii');
   });
 });

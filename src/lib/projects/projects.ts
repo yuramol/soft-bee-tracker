@@ -3,7 +3,7 @@ import type { UserRole } from '@/lib/api/auth';
 import type { ProjectLink, ProjectRecord, ProjectStatus, UpdateProjectInput } from '@/lib/api/projects';
 import type { Tracker } from '@/lib/api/trackers';
 import type { ProjectPerson } from '@/lib/api/users';
-import { toSafeExternalUrl } from '@/lib/crew/crew';
+import { getFullName, toSafeExternalUrl } from '@/lib/crew/crew';
 import { getTrackerMinutes } from '@/lib/tracker/tracker-days';
 
 export function getProjectsPermissions(role: UserRole): ProjectsPermissions {
@@ -45,9 +45,23 @@ export function filterProjects(projects: ProjectRecord[], filters: ProjectFilter
   const query = filters.query.trim().toLowerCase();
 
   return projects
-    .filter((project) => project.status === filters.status)
+    .filter((project) => filters.status === ALL_FILTER || project.status === filters.status)
+    .filter((project) => filters.managerId === ALL_FILTER || project.managerId === filters.managerId)
     .filter((project) => !query || `${project.name} ${project.description}`.toLowerCase().includes(query))
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// responsible managers of the given projects, for the Manager filter
+export function getManagerOptions(projects: ProjectRecord[], peopleById: Map<string, ProjectPerson>): ManagerOption[] {
+  const managerIds = new Set(projects.flatMap((project) => (project.managerId ? [project.managerId] : [])));
+
+  return [...managerIds]
+    .flatMap((id) => {
+      const manager = peopleById.get(id);
+
+      return manager ? [{ value: id, label: getFullName(manager) }] : [];
+    })
+    .sort((a, b) => a.label.localeCompare(b.label));
 }
 
 // people have no team in the backend yet, so any active person who isn't a member can be added
@@ -84,12 +98,6 @@ export function summarizeProjectTime(project: ProjectRecord, trackers: Tracker[]
     .reduce((sum, tracker) => sum + getTrackerMinutes(tracker, now), 0);
 
   return { minutes, scope };
-}
-
-export function getShortName(person: Pick<ProjectPerson, 'firstName' | 'lastName'>): string {
-  const initial = person.lastName.trim().charAt(0);
-
-  return initial ? `${person.firstName} ${initial}.` : person.firstName;
 }
 
 export function isProjectNameTaken(projects: ProjectRecord[], name: string, exceptId?: string): boolean {
@@ -254,7 +262,9 @@ const PROJECTS_PERMISSIONS: Record<UserRole, ProjectsPermissions> = {
   worker: { canCreate: false, canChooseManager: false }
 };
 
-export const DEFAULT_PROJECT_FILTERS: ProjectFilters = { query: '', status: 'active' };
+export const ALL_FILTER = 'all';
+
+export const DEFAULT_PROJECT_FILTERS: ProjectFilters = { query: '', status: 'active', managerId: ALL_FILTER };
 
 export type ProjectField = 'name' | 'client' | 'description' | 'managerId' | 'status' | 'links';
 
@@ -285,7 +295,16 @@ export interface ProjectAccess {
 
 export interface ProjectFilters {
   query: string;
-  status: ProjectStatus;
+  status: ProjectStatusFilter;
+  // a manager's user id, or ALL_FILTER
+  managerId: string;
+}
+
+export type ProjectStatusFilter = ProjectStatus | typeof ALL_FILTER;
+
+export interface ManagerOption {
+  value: string;
+  label: string;
 }
 
 export interface ProjectTimeSummary {

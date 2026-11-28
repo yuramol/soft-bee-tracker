@@ -67,8 +67,12 @@ export function countPendingLeave(requests: CrewLeaveRequest[]): number {
   return requests.filter((request) => request.status === 'pending').length;
 }
 
-export function getFullName(member: Pick<CrewMember, 'firstName' | 'lastName'>): string {
-  return `${member.firstName} ${member.lastName}`.trim();
+// names are never abbreviated; without both of them the email identifies the person
+export function getFullName(member: DisplayNameSource): string {
+  const firstName = member.firstName.trim();
+  const lastName = member.lastName.trim();
+
+  return firstName && lastName ? `${firstName} ${lastName}` : (member.email ?? `${firstName} ${lastName}`.trim());
 }
 
 // managers of the person's active projects, by name, for the "Manager" line
@@ -135,7 +139,7 @@ export function computeMemberLeaveBalances(
 
 export const ALL_FILTER = 'all';
 
-export const DEFAULT_CREW_FILTERS: CrewFilters = { query: '', role: ALL_FILTER, position: ALL_FILTER, status: ALL_FILTER };
+export const DEFAULT_CREW_FILTERS: CrewFilters = { query: '', role: ALL_FILTER, position: ALL_FILTER, status: 'active' };
 
 const CREW_PERMISSIONS: Record<UserRole, CrewPermissions> = {
   admin: { canViewCrew: true, canInvite: true, canManageMembers: true, canReviewLeave: true, canReviewTime: true },
@@ -167,4 +171,11 @@ export interface CrewFilters {
 export interface TeamTimeSummary {
   projects: Array<{ project: string; minutes: number }>;
   totalMinutes: number;
+}
+
+interface DisplayNameSource {
+  firstName: string;
+  lastName: string;
+  // null when the caller isn't sent the email (get_project_people sends it whenever a name is missing)
+  email: string | null;
 }

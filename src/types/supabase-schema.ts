@@ -485,6 +485,7 @@ export type Database = {
       get_project_people: {
         Args: never
         Returns: {
+          email: string
           first_name: string
           id: string
           is_blocked: boolean

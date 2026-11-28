@@ -74,7 +74,7 @@ export function StartLiveTrackerDialog() {
             size='icon'
             aria-label={content.startDialog.triggerButton}
             title={content.startDialog.triggerButton}
-            className='size-12 rounded-full shadow-lg'
+            className='bg-deep-teal hover:bg-deep-teal/90 size-12 rounded-full text-white shadow-lg'
           />
         }
       >

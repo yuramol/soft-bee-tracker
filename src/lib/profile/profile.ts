@@ -1,8 +1,9 @@
 import type { UserProfile, UserStatus } from '@/lib/api/auth';
 import type { MemberProject } from '@/lib/api/projects';
+import { getFullName } from '@/lib/crew/crew';
 
-export function getProfileDisplayName(profile: Pick<UserProfile, 'firstName' | 'lastName' | 'username'>): string {
-  return `${profile.firstName} ${profile.lastName}`.trim() || profile.username;
+export function getProfileDisplayName(profile: Pick<UserProfile, 'firstName' | 'lastName' | 'email'>): string {
+  return getFullName(profile);
 }
 
 export function getProfileStatus(profile: Pick<UserProfile, 'isBlocked' | 'isConfirmed'>): UserStatus {
