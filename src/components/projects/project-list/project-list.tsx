@@ -15,7 +15,8 @@ import type { UserRole } from '@/lib/api/auth';
 import type { ProjectRecord, ProjectStatus } from '@/lib/api/projects';
 import type { ProjectPerson } from '@/lib/api/users';
 import { formatText } from '@/lib/format/format-text';
-import { buildProjectHref, filterProjects, getDescriptionSummary, getShortName, type ProjectFilters } from '@/lib/projects/projects';
+import { getFullName } from '@/lib/crew/crew';
+import { buildProjectHref, filterProjects, getDescriptionSummary, type ProjectFilters } from '@/lib/projects/projects';
 import { cn } from '@/lib/utils';
 import content from '../content.json';
 
@@ -101,7 +102,7 @@ function ProjectListCard({ project, manager }: ProjectListCardProps) {
       </div>
 
       <div className='text-muted-foreground flex flex-wrap gap-x-3 gap-y-0.5 text-sm lg:flex-col'>
-        <span className='truncate'>{formatText(content.list.managerLabel, { name: manager ? getShortName(manager) : '—' })}</span>
+        <span className='truncate'>{formatText(content.list.managerLabel, { name: manager ? getFullName(manager) : '—' })}</span>
         <span>{memberCount === 1 ? content.list.oneMember : formatText(content.list.members, { count: memberCount })}</span>
       </div>
 

@@ -17,7 +17,7 @@ import type { ProjectRecord } from '@/lib/api/projects';
 import type { ReportSource, ReportTimeEntry } from '@/lib/api/reports';
 import type { ProjectPerson } from '@/lib/api/users';
 import { getLeaveWorkingDays } from '@/lib/leave/leave-days';
-import { getShortName } from '@/lib/projects/projects';
+import { getFullName } from '@/lib/crew/crew';
 import { isReportPeriod, REPORT_PERIODS, type ReportPeriod } from '@/lib/reports/team-report-params';
 import { toDateKey } from '@/lib/tracker/tracker-days';
 
@@ -135,7 +135,7 @@ export function getReportOptions(viewer: ReportViewer, data: ReportData): Report
   return {
     people: data.people
       .filter((person) => scope.memberIds.has(person.id))
-      .map((person) => ({ id: person.id, name: getShortName(person) }))
+      .map((person) => ({ id: person.id, name: getFullName(person) }))
       .sort(byName),
     projects: data.projects
       .filter((project) => scope.projectIds.has(project.id))
@@ -349,7 +349,7 @@ function buildRows(entries: ReportTimeEntry[], absenceByMember: Map<string, Repo
 }
 
 function getMemberName(person: ProjectPerson | undefined): string {
-  return person ? getShortName(person) : UNKNOWN_MEMBER;
+  return person ? getFullName(person) : UNKNOWN_MEMBER;
 }
 
 function parseRange(from: string | undefined, to: string | undefined): ReportRange | null {

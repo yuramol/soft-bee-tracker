@@ -10,6 +10,7 @@ export function mapProjectPersonRows(rows: ProjectPersonRow[]): ProjectPerson[] 
     id: row.id,
     firstName: row.first_name,
     lastName: row.last_name,
+    email: row.email,
     role: row.role,
     position: getProfilePosition({ positions: parseUserPositions(row.positions) }),
     status: getProfileStatus({ isBlocked: row.is_blocked, isConfirmed: row.is_confirmed })

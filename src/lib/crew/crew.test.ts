@@ -9,6 +9,7 @@ import {
   DEFAULT_CREW_FILTERS,
   filterMembers,
   getCrewPermissions,
+  getFullName,
   getMemberProfileHref,
   getPositions,
   getVisibleLeaveRequests,
@@ -58,6 +59,17 @@ const CREW = [
   member({ id: 'm2', firstName: 'Taras', email: 'taras@softbee.dev', position: 'Backend engineer', status: 'blocked' }),
   member({ id: 'm3', managerIds: ['other'], role: 'manager', position: 'Project manager', status: 'pending' })
 ];
+
+describe('getFullName', () => {
+  it('shows the full name without abbreviating it', () => {
+    expect(getFullName({ firstName: ' Andrii ', lastName: 'Melnyk', email: 'andrii@softbee.dev' })).toBe('Andrii Melnyk');
+  });
+
+  it('falls back to the email when either name is missing', () => {
+    expect(getFullName({ firstName: 'Andrii', lastName: ' ', email: 'andrii@softbee.dev' })).toBe('andrii@softbee.dev');
+    expect(getFullName({ firstName: '', lastName: 'Melnyk', email: 'andrii@softbee.dev' })).toBe('andrii@softbee.dev');
+  });
+});
 
 describe('getVisibleMembers', () => {
   it('shows everyone to an admin', () => {

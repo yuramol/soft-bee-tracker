@@ -15,7 +15,6 @@ import {
   getProjectAccess,
   getProjectChanges,
   getProjectsPermissions,
-  getShortName,
   getVisibleProjects,
   hasSecretUrlParams,
   isProjectNameTaken,
@@ -46,6 +45,7 @@ function person(overrides: Partial<ProjectPerson>): ProjectPerson {
     id: 'm1',
     firstName: 'Iryna',
     lastName: 'Shevchenko',
+    email: 'iryna@softbee.dev',
     role: 'worker',
     position: 'Frontend engineer',
     status: 'active',
@@ -331,12 +331,5 @@ describe('secret detection', () => {
     expect(containsSecret('use ghp_abcdefghijklmnopqrstuvwxyz0123')).toBe(true);
     expect(containsSecret('see https://example.com/?secret=1 for access')).toBe(true);
     expect(containsSecret('Reset your password in the vault. Docs: https://docs.softbee.dev/atlas')).toBe(false);
-  });
-});
-
-describe('getShortName', () => {
-  it('shortens the last name to an initial', () => {
-    expect(getShortName({ firstName: 'Andrii', lastName: 'Melnyk' })).toBe('Andrii M.');
-    expect(getShortName({ firstName: 'Andrii', lastName: '' })).toBe('Andrii');
   });
 });

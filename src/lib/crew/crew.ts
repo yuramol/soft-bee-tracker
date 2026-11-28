@@ -67,8 +67,12 @@ export function countPendingLeave(requests: CrewLeaveRequest[]): number {
   return requests.filter((request) => request.status === 'pending').length;
 }
 
-export function getFullName(member: Pick<CrewMember, 'firstName' | 'lastName'>): string {
-  return `${member.firstName} ${member.lastName}`.trim();
+// names are never abbreviated; without both of them the email identifies the person
+export function getFullName(member: Pick<CrewMember, 'firstName' | 'lastName' | 'email'>): string {
+  const firstName = member.firstName.trim();
+  const lastName = member.lastName.trim();
+
+  return firstName && lastName ? `${firstName} ${lastName}` : member.email;
 }
 
 // managers of the person's active projects, by name, for the "Manager" line

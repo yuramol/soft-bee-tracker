@@ -115,7 +115,13 @@ describe('getReportOptions', () => {
   it('gives admins everyone and every project', () => {
     const options = getReportOptions(ADMIN, DATA);
 
-    expect(options.people.map((person) => person.name)).toEqual(['Alex S.', 'Anastasia P.', 'Mark B.', 'Olena K.', 'Zoe O.']);
+    expect(options.people.map((person) => person.name)).toEqual([
+      'Alex Smith',
+      'Anastasia Petrenko',
+      'Mark Bee',
+      'Olena Koval',
+      'Zoe Outsider'
+    ]);
     expect(options.projects.map((project) => project.id)).toEqual(['p2', 'p1', 'p3']);
     expect(options.canChoosePeople).toBe(true);
   });
@@ -151,11 +157,11 @@ describe('buildReport', () => {
     const report = buildReport(DATA, FILTERS, ADMIN);
 
     expect(report.rows.map((row) => [row.memberName, row.projectName, row.minutes])).toEqual([
-      ['Alex S.', 'Fast Quote', 480],
-      ['Alex S.', 'Fundayo', 480],
-      ['Anastasia P.', 'Fundayo', 480],
-      ['Olena K.', 'Internal', 240],
-      ['Zoe O.', null, 0]
+      ['Alex Smith', 'Fast Quote', 480],
+      ['Alex Smith', 'Fundayo', 480],
+      ['Anastasia Petrenko', 'Fundayo', 480],
+      ['Olena Koval', 'Internal', 240],
+      ['Zoe Outsider', null, 0]
     ]);
     expect(report.totals.minutes).toBe(report.rows.reduce((sum, row) => sum + row.minutes, 0));
   });
@@ -243,7 +249,7 @@ describe('buildReport', () => {
 });
 
 function person(id: string, firstName: string, lastName: string, role: ProjectPerson['role']): ProjectPerson {
-  return { id, firstName, lastName, role, position: 'Engineer', status: 'active' };
+  return { id, firstName, lastName, email: `${id}@softbee.dev`, role, position: 'Engineer', status: 'active' };
 }
 
 function project(id: string, name: string, managerId: string, memberIds: string[]): ProjectRecord {

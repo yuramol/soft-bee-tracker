@@ -86,12 +86,6 @@ export function summarizeProjectTime(project: ProjectRecord, trackers: Tracker[]
   return { minutes, scope };
 }
 
-export function getShortName(person: Pick<ProjectPerson, 'firstName' | 'lastName'>): string {
-  const initial = person.lastName.trim().charAt(0);
-
-  return initial ? `${person.firstName} ${initial}.` : person.firstName;
-}
-
 export function isProjectNameTaken(projects: ProjectRecord[], name: string, exceptId?: string): boolean {
   const normalized = name.trim().toLowerCase();
 
