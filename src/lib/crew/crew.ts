@@ -139,7 +139,7 @@ export function computeMemberLeaveBalances(
 
 export const ALL_FILTER = 'all';
 
-export const DEFAULT_CREW_FILTERS: CrewFilters = { query: '', role: ALL_FILTER, position: ALL_FILTER, status: ALL_FILTER };
+export const DEFAULT_CREW_FILTERS: CrewFilters = { query: '', role: ALL_FILTER, position: ALL_FILTER, status: 'active' };
 
 const CREW_PERMISSIONS: Record<UserRole, CrewPermissions> = {
   admin: { canViewCrew: true, canInvite: true, canManageMembers: true, canReviewLeave: true, canReviewTime: true },
