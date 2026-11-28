@@ -69,6 +69,11 @@ describe('getFullName', () => {
     expect(getFullName({ firstName: 'Andrii', lastName: ' ', email: 'andrii@softbee.dev' })).toBe('andrii@softbee.dev');
     expect(getFullName({ firstName: '', lastName: 'Melnyk', email: 'andrii@softbee.dev' })).toBe('andrii@softbee.dev');
   });
+
+  it('shows whatever name there is when the email was not sent', () => {
+    expect(getFullName({ firstName: 'Andrii', lastName: 'Melnyk', email: null })).toBe('Andrii Melnyk');
+    expect(getFullName({ firstName: 'Andrii', lastName: '', email: null })).toBe('Andrii');
+  });
 });
 
 describe('getVisibleMembers', () => {

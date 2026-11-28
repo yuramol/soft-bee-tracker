@@ -5,7 +5,7 @@ export interface ProjectPerson {
   id: string;
   firstName: string;
   lastName: string;
-  email: string;
+  email: string | null;
   role: UserRole;
   position: string | null;
   status: UserStatus;

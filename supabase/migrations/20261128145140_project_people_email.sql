@@ -3,8 +3,9 @@
 --   name is missing (SBT-114), so the people list needs the email column.
 -- affected objects: public.get_project_people() (recreated with an extra email column;
 --   visibility rules, security definer and grants unchanged)
--- special risks: callers now also see the email of every person the function already
---   returns to them (people sharing a project, or everyone for admins/managers).
+-- special risks: staff cannot read other users' emails through rls, so email is only
+--   returned when it is shown: to admins/managers (who can read it anyway), for the
+--   caller's own row, or when the person's first or last name is missing; otherwise null.
 
 -- safety: the return columns change, so the function must be dropped and recreated;
 -- nothing in the database depends on it, and the app only calls it via rpc
@@ -39,7 +40,21 @@ as $$
           and pm.user_id = (select auth.uid())
       )
   )
-  select u.id, u.first_name, u.last_name, u.email, ua.role, u.positions, ua.is_confirmed, ua.is_blocked
+  select
+    u.id,
+    u.first_name,
+    u.last_name,
+    case
+      when (select private.is_manager_or_admin())
+        or u.id = (select auth.uid())
+        or nullif(btrim(u.first_name), '') is null
+        or nullif(btrim(u.last_name), '') is null
+      then u.email
+    end as email,
+    ua.role,
+    u.positions,
+    ua.is_confirmed,
+    ua.is_blocked
   from public.users u
   join public.user_access ua on ua.user_id = u.id
   where (select private.is_secure())
