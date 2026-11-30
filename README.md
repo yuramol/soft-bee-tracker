@@ -231,16 +231,16 @@ Git `main` deploys to the Supabase production project `rrldpryctmbukzetxtjm`. Gi
 Migrations are deployed **manually only**: open **Actions → Deploy database migrations → Run workflow** and select `dev` or `main`. A run from any other branch fails before validation and does not deploy. Nothing deploys automatically on merge.
 
 1. `validate-db.yml` runs first: all migrations + seeds on a clean database, schema lint, pgTAP tests (`supabase/tests`), DB types.
-2. The deploy job prints the pending migrations (`db push --dry-run`) and applies them. Seeds are never applied to a hosted project. `main` reads `SUPABASE_DB_URL` from the `production` environment. `dev` reads the repository secret `SUPABASE_DB_URL_DEV`.
+2. The deploy job prints the pending migrations (`db push --dry-run`) and applies them. Seeds are never applied to a hosted project. Both connection strings are repository secrets: `main` reads `SUPABASE_DB_URL`, `dev` reads `SUPABASE_DB_URL_DEV`.
 
 The workflow refuses a URL whose pooler user is not `postgres.<that project's ref>`, so the dev secret cannot reach production and the production secret cannot reach dev.
 
 A migration that is already on `dev` is not on `main` until this workflow is run from `main`. On `main`, keep migrations compatible with the code already running there (expand → contract): add columns, tables, and functions first, and drop the old ones in a later migration. Never edit or delete a migration that has been deployed; fix it with a new migration. Running the workflow from a branch that lacks migrations already applied to that database fails at `db push`.
 
-Repository setup (owner, one time):
+Repository setup (owner, one time), under **Settings → Secrets and variables → Actions → Repository secrets**. GitHub Environments are not used.
 
-- `SUPABASE_DB_URL` stays where it is for production (`rrldpryctmbukzetxtjm`): the `production` environment, or a repository secret of that name.
-- Add a **repository** secret `SUPABASE_DB_URL_DEV` (**Settings → Secrets and variables → Actions → New repository secret**). No extra GitHub Environment. Value: Session pooler URI for `ntrmpphallmessizlbje` (`*.pooler.supabase.com`, port **5432**, user `postgres.ntrmpphallmessizlbje`). Port 6543 is the transaction pooler and cannot apply migrations.
+- `SUPABASE_DB_URL` — Session pooler URI for production `rrldpryctmbukzetxtjm` (`*.pooler.supabase.com`, port **5432**, user `postgres.rrldpryctmbukzetxtjm`). If this value exists only inside a GitHub Environment, copy it here. A job that does not select an environment cannot read environment secrets.
+- `SUPABASE_DB_URL_DEV` — Session pooler URI for `ntrmpphallmessizlbje`, same host shape and port **5432**, user `postgres.ntrmpphallmessizlbje`. Port 6543 is the transaction pooler and cannot apply migrations.
 
 Manual fallback, by the person responsible for the release:
 
