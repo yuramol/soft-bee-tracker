@@ -40,14 +40,13 @@ jobs:
     if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev'
     uses: ./.github/workflows/validate-db.yml
 
-  # main keeps the existing production environment secret SUPABASE_DB_URL.
-  # dev reads the repository secret SUPABASE_DB_URL_DEV and does not need an environment.
+  # Both connection strings are repository secrets. GitHub Environments are not used.
+  # main reads SUPABASE_DB_URL, dev reads SUPABASE_DB_URL_DEV.
   deploy-main:
     name: Deploy to Supabase main
     needs: [validate]
     if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/deploy-db-push.yml
-    environment: production
     with:
       expected_ref: rrldpryctmbukzetxtjm
       secret_name: SUPABASE_DB_URL
