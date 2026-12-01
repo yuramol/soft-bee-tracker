@@ -121,7 +121,8 @@ const REVIEW_ERROR_MESSAGES: Record<string, string> = {
   'tracker_review.undo_reason_required': content.reviewErrors.undoReasonRequired,
   'tracker_review.reason_too_long': content.reviewErrors.reasonTooLong,
   'tracker_review.reviewed_locked': content.reviewErrors.reviewedLocked,
-  'tracker_review.insert_reviewed': content.reviewErrors.insertReviewed
+  'tracker_review.insert_reviewed': content.reviewErrors.insertReviewed,
+  'invoice.entry_locked': content.reviewErrors.invoicedLocked
 };
 
 export interface TrackerDatabaseError {
