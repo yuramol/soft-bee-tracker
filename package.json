@@ -15,7 +15,7 @@
     "sb:stop": "supabase stop",
     "sb:status": "supabase status",
     "sb:reset": "supabase db reset --local",
-    "sb:test": "supabase db test --db-url postgresql://supabase_admin:postgres@127.0.0.1:54322/postgres",
+    "sb:test": "supabase db test --yes --remote=postgresql://supabase_admin:postgres@127.0.0.1:54322/postgres",
     "sb:db:types": "supabase gen types typescript > src/types/supabase-schema.ts"
   },
   "lint-staged": {

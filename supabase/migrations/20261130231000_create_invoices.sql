@@ -20,6 +20,9 @@
 --     has one rate, so each developer is one line.
 --   - trackers.invoice_id references invoices with on delete restrict, preventing
 --     invoice deletion while linked entries exist.
+--   - create_invoice declares pg_temp._invoice_entries for plpgsql_check with a
+--     pragma string after get diagnostics. that perform must stay after the
+--     row_count capture, and its column list must match the temp table select.
 
 -- ---------------------------------------------------------------------------
 -- invoice number sequence (global, monotonically increasing; year appears in
@@ -323,6 +326,11 @@ begin
   for update;
 
   get diagnostics entry_count = row_count;
+
+  -- plpgsql_check does not retain the temp table above (it is gone after commit).
+  -- this string is a check-time column list and does nothing when the function runs.
+  -- keep it after get diagnostics: perform would replace entry_count's row_count.
+  perform 'PRAGMA:TABLE: pg_temp._invoice_entries(id uuid, user_id uuid, duration_minutes integer)';
 
   if entry_count = 0 then
     raise exception 'no approved time entries to invoice for this period'
