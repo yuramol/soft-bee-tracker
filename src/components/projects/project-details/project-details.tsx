@@ -14,19 +14,12 @@ import { Skeleton } from '@ui/skeleton';
 import type { ProjectLink, ProjectRecord, ProjectStatus } from '@/lib/api/projects';
 import { useProjectTrackers } from '@/lib/api/trackers';
 import type { ProjectPerson } from '@/lib/api/users';
-import { toSafeExternalUrl } from '@/lib/crew';
-import { formatClock } from '@/lib/format-duration';
-import { formatText } from '@/lib/format-text';
-import {
-  buildProjectHref,
-  getAddableMembers,
-  getShortName,
-  summarizeProjectTime,
-  type ProjectAccess,
-  type ProjectViewer
-} from '@/lib/projects';
-import { buildTeamReportHref } from '@/lib/team-report-params';
-import { getPeriodRange } from '@/lib/tracker-summary';
+import { getFullName, toSafeExternalUrl } from '@/lib/crew/crew';
+import { formatClock } from '@/lib/format/format-duration';
+import { formatText } from '@/lib/format/format-text';
+import { buildProjectHref, getAddableMembers, summarizeProjectTime, type ProjectAccess, type ProjectViewer } from '@/lib/projects/projects';
+import { buildTeamReportHref } from '@/lib/reports/team-report-params';
+import { getPeriodRange } from '@/lib/tracker/tracker-summary';
 import content from '../content.json';
 
 export function ProjectDetails({
@@ -44,7 +37,7 @@ export function ProjectDetails({
   const nextStatus: ProjectStatus = isArchived ? 'active' : 'archived';
   const statusCopy = isArchived ? content.details.restoreDialog : content.details.archiveDialog;
   const manager = project.managerId ? peopleById.get(project.managerId) : undefined;
-  const managerName = manager ? getShortName(manager) : '—';
+  const managerName = manager ? getFullName(manager) : '—';
   const editHref = buildProjectHref(project.id, 'edit');
 
   function handleStatusClick() {

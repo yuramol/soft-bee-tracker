@@ -18,6 +18,7 @@ import {
 import { ROUTES } from '@/constants';
 import { useSignOut } from '@/lib/api/auth';
 import type { UserProfile } from '@/lib/api/auth';
+import { getProfileDisplayName } from '@/lib/profile/profile';
 import { getUserAvatarFallback } from '@/lib/utils';
 import content from '../content.json';
 
@@ -39,7 +40,7 @@ export function AvatarDropdown({ profile }: AvatarDropdownProps) {
     signOut.mutate();
   }
 
-  const displayName = buildDisplayName(profile);
+  const displayName = getProfileDisplayName(profile);
 
   return (
     <DropdownMenu>
@@ -85,10 +86,6 @@ function UserAvatar({ profile, displayName }: UserAvatarProps) {
       <AvatarFallback>{getUserAvatarFallback(profile)}</AvatarFallback>
     </Avatar>
   );
-}
-
-function buildDisplayName(profile: UserProfile): string {
-  return `${profile.firstName} ${profile.lastName}`.trim() || profile.username;
 }
 
 interface UserAvatarProps {
