@@ -11,8 +11,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # git main -> Supabase production (rrldpryctmbukzetxtjm)
-  # git dev  -> Supabase persistent branch dev (ntrmpphallmessizlbje)
+  # git main -> Supabase production (exjukikdvztjplndojqz)
+  # git dev  -> current project main, used as dev (rrldpryctmbukzetxtjm)
   # workflow_dispatch has no branch filter, so a run from any other ref fails here
   # instead of skipping the jobs and leaving a green workflow.
   guard:
@@ -41,17 +41,17 @@ jobs:
     uses: ./.github/workflows/validate-db.yml
 
   # Both connection strings are repository secrets. GitHub Environments are not used.
-  # main reads SUPABASE_DB_URL, dev reads SUPABASE_DB_URL_DEV.
+  # main reads SUPABASE_DB_URL_PROD, dev reads SUPABASE_DB_URL.
   deploy-main:
-    name: Deploy to Supabase main
+    name: Deploy to Supabase production
     needs: [validate]
     if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/deploy-db-push.yml
     with:
-      expected_ref: rrldpryctmbukzetxtjm
-      secret_name: SUPABASE_DB_URL
+      expected_ref: exjukikdvztjplndojqz
+      secret_name: SUPABASE_DB_URL_PROD
     secrets:
-      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL_PROD }}
 
   deploy-dev:
     name: Deploy to Supabase dev
@@ -59,7 +59,7 @@ jobs:
     if: github.ref == 'refs/heads/dev'
     uses: ./.github/workflows/deploy-db-push.yml
     with:
-      expected_ref: ntrmpphallmessizlbje
-      secret_name: SUPABASE_DB_URL_DEV
+      expected_ref: rrldpryctmbukzetxtjm
+      secret_name: SUPABASE_DB_URL
     secrets:
-      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL_DEV }}
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
