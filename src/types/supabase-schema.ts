@@ -121,30 +121,50 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"project_rates": {
+                },"project_members": {
                   Row: {
-                    "created_at": string,"project_id": string,"rate": number,"updated_at": string,"user_id": string
+                    "created_at": string,"project_id": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"project_id": string,"rate"?: number,"updated_at"?: string,"user_id": string
+                    "created_at"?: string,"project_id": string,"user_id": string
                   }
                   Update: {
-                    "created_at"?: string,"project_id"?: string,"rate"?: number,"updated_at"?: string,"user_id"?: string
+                    "created_at"?: string,"project_id"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
-      foreignKeyName: "project_rates_project_id_fkey"
+      foreignKeyName: "project_members_project_id_fkey"
       columns: ["project_id"]
 isOneToOne: false
       referencedRelation: "projects"
       referencedColumns: ["id"]
     },{
-      foreignKeyName: "project_rates_user_id_fkey"
+      foreignKeyName: "project_members_user_id_fkey"
       columns: ["user_id"]
 isOneToOne: false
       referencedRelation: "users"
       referencedColumns: ["id"]
+    }
+                  ]
+                },"project_rates": {
+                  Row: {
+                    "created_at": string,"project_id": string,"rate": number | null,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"project_id": string,"rate"?: number | null,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"project_id"?: string,"rate"?: number | null,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "project_rates_member_fkey"
+      columns: ["project_id","user_id"]
+isOneToOne: true
+      referencedRelation: "project_members"
+      referencedColumns: ["project_id","user_id"]
     }
                   ]
                 },"projects": {
@@ -167,16 +187,42 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"trackers": {
+                },"tracker_reviews": {
                   Row: {
-                    "created_at": string,"date": string,"description": string | null,"duration_minutes": number,"id": string,"invoice_id": string | null,"is_live": boolean,"live_duration_minutes": number,"live_status": Database["public"]['Enums']["tracker_live_status"] | null,"project_id": string,"start_live_date": string | null,"status": Database["public"]['Enums']["tracker_status"],"transaction_id": string | null,"updated_at": string,"user_id": string
+                    "action": Database["public"]['Enums']["tracker_review_action"],"actor_id": string | null,"created_at": string,"id": string,"note": string | null,"previous_status": Database["public"]['Enums']["tracker_status"],"tracker_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"date": string,"description"?: string | null,"duration_minutes"?: number,"id"?: string,"invoice_id"?: string | null,"is_live"?: boolean,"live_duration_minutes"?: number,"live_status"?: Database["public"]['Enums']["tracker_live_status"] | null,"project_id": string,"start_live_date"?: string | null,"status"?: Database["public"]['Enums']["tracker_status"],"transaction_id"?: string | null,"updated_at"?: string,"user_id"?: string
+                    "action": Database["public"]['Enums']["tracker_review_action"],"actor_id"?: string | null,"created_at"?: string,"id"?: string,"note"?: string | null,"previous_status": Database["public"]['Enums']["tracker_status"],"tracker_id"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"date"?: string,"description"?: string | null,"duration_minutes"?: number,"id"?: string,"invoice_id"?: string | null,"is_live"?: boolean,"live_duration_minutes"?: number,"live_status"?: Database["public"]['Enums']["tracker_live_status"] | null,"project_id"?: string,"start_live_date"?: string | null,"status"?: Database["public"]['Enums']["tracker_status"],"transaction_id"?: string | null,"updated_at"?: string,"user_id"?: string
+                    "action"?: Database["public"]['Enums']["tracker_review_action"],"actor_id"?: string | null,"created_at"?: string,"id"?: string,"note"?: string | null,"previous_status"?: Database["public"]['Enums']["tracker_status"],"tracker_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "tracker_reviews_actor_id_fkey"
+      columns: ["actor_id"]
+isOneToOne: false
+      referencedRelation: "users"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "tracker_reviews_tracker_id_fkey"
+      columns: ["tracker_id"]
+isOneToOne: false
+      referencedRelation: "trackers"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"trackers": {
+                  Row: {
+                    "created_at": string,"date": string,"description": string | null,"duration_minutes": number,"id": string,"invoice_id": string | null,"is_live": boolean,"live_duration_minutes": number,"live_status": Database["public"]['Enums']["tracker_live_status"] | null,"project_id": string,"review_note": string | null,"reviewed_at": string | null,"reviewed_by": string | null,"start_live_date": string | null,"status": Database["public"]['Enums']["tracker_status"],"transaction_id": string | null,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"date": string,"description"?: string | null,"duration_minutes"?: number,"id"?: string,"invoice_id"?: string | null,"is_live"?: boolean,"live_duration_minutes"?: number,"live_status"?: Database["public"]['Enums']["tracker_live_status"] | null,"project_id": string,"review_note"?: string | null,"reviewed_at"?: string | null,"reviewed_by"?: string | null,"start_live_date"?: string | null,"status"?: Database["public"]['Enums']["tracker_status"],"transaction_id"?: string | null,"updated_at"?: string,"user_id"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"date"?: string,"description"?: string | null,"duration_minutes"?: number,"id"?: string,"invoice_id"?: string | null,"is_live"?: boolean,"live_duration_minutes"?: number,"live_status"?: Database["public"]['Enums']["tracker_live_status"] | null,"project_id"?: string,"review_note"?: string | null,"reviewed_at"?: string | null,"reviewed_by"?: string | null,"start_live_date"?: string | null,"status"?: Database["public"]['Enums']["tracker_status"],"transaction_id"?: string | null,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -190,6 +236,12 @@ isOneToOne: false
       columns: ["project_id"]
 isOneToOne: false
       referencedRelation: "projects"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "trackers_reviewed_by_fkey"
+      columns: ["reviewed_by"]
+isOneToOne: false
+      referencedRelation: "users"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "trackers_user_id_fkey"
@@ -245,14 +297,9 @@ isOneToOne: true
 "create_project":
 { Args: { "manager_ids"?: (string)[],"project_client"?: string,"project_name": string,"project_note"?: string,"responsible_id": string }; Returns: string
                            },
-"get_project_members":
-{ Args: Record<PropertyKey, never>; Returns: {
-              "project_id": string,"user_id": string
-            }[]
-                           },
 "get_project_people":
 { Args: Record<PropertyKey, never>; Returns: {
-              "first_name": string,"id": string,"is_blocked": boolean,"is_confirmed": boolean,"last_name": string,"positions": Json,"role": Database["public"]['Enums']["user_role"]
+              "email": string,"first_name": string,"id": string,"is_blocked": boolean,"is_confirmed": boolean,"last_name": string,"positions": Json,"role": Database["public"]['Enums']["user_role"]
             }[]
                            },
 "get_report_time":
@@ -262,7 +309,7 @@ isOneToOne: true
                            }
           }
           Enums: {
-            "leave_status": "pending"|"approved"|"rejected"|"cancelled","leave_type": "vacation"|"sick_leave","project_status": "active"|"archived","project_type": "fixed_price"|"non_profit"|"time_material","tracker_live_status": "finish"|"pause"|"start","tracker_status": "approved"|"new"|"rejected","user_role": "worker"|"manager"|"admin"
+            "leave_status": "pending"|"approved"|"rejected"|"cancelled","leave_type": "vacation"|"sick_leave","project_status": "active"|"archived","project_type": "fixed_price"|"non_profit"|"time_material","tracker_live_status": "finish"|"pause"|"start","tracker_review_action": "approved"|"rejected"|"undone","tracker_status": "approved"|"new"|"rejected","user_role": "worker"|"manager"|"admin"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -382,7 +429,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "leave_status": ["pending", "approved", "rejected", "cancelled"],"leave_type": ["vacation", "sick_leave"],"project_status": ["active", "archived"],"project_type": ["fixed_price", "non_profit", "time_material"],"tracker_live_status": ["finish", "pause", "start"],"tracker_status": ["approved", "new", "rejected"],"user_role": ["worker", "manager", "admin"]
+            "leave_status": ["pending", "approved", "rejected", "cancelled"],"leave_type": ["vacation", "sick_leave"],"project_status": ["active", "archived"],"project_type": ["fixed_price", "non_profit", "time_material"],"tracker_live_status": ["finish", "pause", "start"],"tracker_review_action": ["approved", "rejected", "undone"],"tracker_status": ["approved", "new", "rejected"],"user_role": ["worker", "manager", "admin"]
           }
         }
 } as const
