@@ -7,44 +7,59 @@ permissions:
   contents: read
 
 concurrency:
-  group: deploy-db-production
+  group: deploy-db-${{ github.ref_name }}
   cancel-in-progress: false
 
 jobs:
-  # dev, test and main all share the single production Supabase project
+  # git main -> Supabase production (rrldpryctmbukzetxtjm)
+  # git dev  -> Supabase persistent branch dev (ntrmpphallmessizlbje)
+  # workflow_dispatch has no branch filter, so a run from any other ref fails here
+  # instead of skipping the jobs and leaving a green workflow.
+  guard:
+    name: Allow only dev and main
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refuse other branches
+        env:
+          GITHUB_REF: ${{ github.ref }}
+        run: |
+          case "$GITHUB_REF" in
+            refs/heads/main|refs/heads/dev)
+              echo "Deploy branch: $GITHUB_REF"
+              ;;
+            *)
+              echo "Error: deploy is allowed only from dev and main (selected: $GITHUB_REF)"
+              echo "Refused ref \`$GITHUB_REF\`. Deploy only from \`dev\` or \`main\`." >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+              ;;
+          esac
+
   validate:
     name: Validate database
-    if: contains(fromJSON('["refs/heads/main", "refs/heads/test", "refs/heads/dev"]'), github.ref)
+    needs: [guard]
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev'
     uses: ./.github/workflows/validate-db.yml
 
-  deploy:
-    name: Deploy to production
-    if: contains(fromJSON('["refs/heads/main", "refs/heads/test", "refs/heads/dev"]'), github.ref)
+  # Both connection strings are repository secrets. GitHub Environments are not used.
+  # main reads SUPABASE_DB_URL, dev reads SUPABASE_DB_URL_DEV.
+  deploy-main:
+    name: Deploy to Supabase main
     needs: [validate]
-    runs-on: ubuntu-latest
-    environment: production
-    env:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/deploy-db-push.yml
+    with:
+      expected_ref: rrldpryctmbukzetxtjm
+      secret_name: SUPABASE_DB_URL
+    secrets:
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
 
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Setup Supabase CLI
-        uses: supabase/setup-cli@v3
-        with:
-          version: 2.116.0
-
-      - name: Check required secret
-        run: |
-          if [ -z "$SUPABASE_DB_URL" ]; then
-            echo "Error: secret SUPABASE_DB_URL is not set in the 'production' environment"
-            echo "Missing secret \`SUPABASE_DB_URL\` in the \`production\` environment" >> "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-
-      - name: Show pending migrations (dry run)
-        run: supabase db push --db-url "$SUPABASE_DB_URL" --dry-run
-
-      - name: Apply migrations
-        run: supabase db push --db-url "$SUPABASE_DB_URL"
+  deploy-dev:
+    name: Deploy to Supabase dev
+    needs: [validate]
+    if: github.ref == 'refs/heads/dev'
+    uses: ./.github/workflows/deploy-db-push.yml
+    with:
+      expected_ref: ntrmpphallmessizlbje
+      secret_name: SUPABASE_DB_URL_DEV
+    secrets:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL_DEV }}
