@@ -15,7 +15,7 @@
     "sb:stop": "supabase stop",
     "sb:status": "supabase status",
     "sb:reset": "supabase db reset --local",
-    "sb:test": "supabase db test --db-url postgresql://supabase_admin:postgres@127.0.0.1:54322/postgres",
+    "sb:test": "supabase db test --yes --remote=postgresql://supabase_admin:postgres@127.0.0.1:54322/postgres",
     "sb:db:types": "supabase gen types typescript > src/types/supabase-schema.ts"
   },
   "lint-staged": {
@@ -29,32 +29,34 @@
     "@supabase/ssr": "^0.12.0",
     "@supabase/supabase-js": "^2.108.2",
     "@tanstack/react-query": "^5.101.0",
+    "big.js": "^7.0.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",
     "lucide-react": "^0.507.0",
-    "next": "^16.2.9",
+    "next": "^16.4.6",
     "next-themes": "^0.4.6",
-    "postcss": "8.4.49",
+    "postcss": "^8.5.33",
     "react": "^19.2.7",
     "react-day-picker": "^10.0.1",
     "react-dom": "^19.2.7",
     "react-hook-form": "^7.80.0",
-    "shadcn": "^4.11.0",
-    "sharp": "^0.33.5",
+    "shadcn": "^4.23.0",
+    "sharp": "^0.35.5",
     "sonner": "^2.0.7",
     "tailwind-merge": "^3.6.0",
     "tw-animate-css": "^1.4.0",
-    "zod": "^4.4.3",
+    "zod": "^4.6.7",
     "zustand": "^5.0.14"
   },
   "devDependencies": {
     "@playwright/test": "^1.64.1",
     "@tailwindcss/postcss": "^4.3.0",
+    "@types/big.js": "^7",
     "@types/node": "25.9.2",
     "@types/react": "19.2.17",
     "eslint": "^9.20.1",
-    "eslint-config-next": "^16.2.9",
+    "eslint-config-next": "^16.4.6",
     "eslint-config-prettier": "^10.0.1",
     "eslint-plugin-prettier": "^5.2.3",
     "husky": "^9.1.7",
@@ -65,6 +67,9 @@
     "tailwindcss": "^4.3.0",
     "typescript": "6.0.3",
     "typescript-eslint": "^8.24.0",
-    "vitest": "^4.1.10"
+    "vitest": "^4.1.12"
+  },
+  "resolutions": {
+    "tar": "^8.0.2"
   }
 }

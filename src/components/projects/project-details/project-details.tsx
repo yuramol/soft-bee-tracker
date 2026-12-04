@@ -14,19 +14,12 @@ import { Skeleton } from '@ui/skeleton';
 import type { ProjectLink, ProjectRecord, ProjectStatus } from '@/lib/api/projects';
 import { useProjectTrackers } from '@/lib/api/trackers';
 import type { ProjectPerson } from '@/lib/api/users';
-import { toSafeExternalUrl } from '@/lib/crew';
-import { formatClock } from '@/lib/format-duration';
-import { formatText } from '@/lib/format-text';
-import {
-  buildProjectHref,
-  getAddableMembers,
-  getShortName,
-  summarizeProjectTime,
-  type ProjectAccess,
-  type ProjectViewer
-} from '@/lib/projects';
-import { buildTeamReportHref } from '@/lib/team-report-params';
-import { getPeriodRange } from '@/lib/tracker-summary';
+import { getFullName, toSafeExternalUrl } from '@/lib/crew/crew';
+import { formatClock } from '@/lib/format/format-duration';
+import { formatText } from '@/lib/format/format-text';
+import { buildProjectHref, getAddableMembers, summarizeProjectTime, type ProjectAccess, type ProjectViewer } from '@/lib/projects/projects';
+import { buildTeamReportHref } from '@/lib/reports/team-report-params';
+import { getPeriodRange } from '@/lib/tracker/tracker-summary';
 import content from '../content.json';
 
 export function ProjectDetails({
@@ -35,8 +28,10 @@ export function ProjectDetails({
   viewer,
   people,
   peopleById,
+  backHref = buildProjectHref(),
+  editHref: editHrefProp,
   onStatusChange,
-  onAddMember,
+  onAddMembers,
   onRemoveMember
 }: ProjectDetailsProps) {
   const [isStatusDialogOpen, setIsStatusDialogOpen] = useState(false);
@@ -44,8 +39,8 @@ export function ProjectDetails({
   const nextStatus: ProjectStatus = isArchived ? 'active' : 'archived';
   const statusCopy = isArchived ? content.details.restoreDialog : content.details.archiveDialog;
   const manager = project.managerId ? peopleById.get(project.managerId) : undefined;
-  const managerName = manager ? getShortName(manager) : '—';
-  const editHref = buildProjectHref(project.id, 'edit');
+  const managerName = manager ? getFullName(manager) : '—';
+  const editHref = editHrefProp ?? buildProjectHref(project.id, 'edit');
 
   function handleStatusClick() {
     setIsStatusDialogOpen(true);
@@ -59,14 +54,14 @@ export function ProjectDetails({
   return (
     <div className='flex flex-col gap-6'>
       <Link
-        href={buildProjectHref()}
+        href={backHref}
         className='text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 flex w-fit items-center gap-1.5 rounded-md text-sm outline-none focus-visible:ring-3'
       >
         <ArrowLeftIcon className='size-4' />
         {content.details.back}
       </Link>
 
-      <header className='animate-in fade-in slide-in-from-bottom-2 flex flex-col gap-4 duration-500 sm:flex-row sm:items-center sm:justify-between'>
+      <header className='flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between'>
         <div className='flex min-w-0 flex-wrap items-center gap-3'>
           <h1 className='text-3xl font-semibold tracking-tight break-words'>{project.name}</h1>
           <ProjectStatusBadge status={project.status} />
@@ -114,7 +109,7 @@ export function ProjectDetails({
           peopleById={peopleById}
           canManage={access.canManageMembers}
           addableMembers={access.canManageMembers ? getAddableMembers(project, people) : []}
-          onAdd={onAddMember}
+          onAdd={onAddMembers}
           onRemove={onRemoveMember}
         />
 
@@ -225,8 +220,10 @@ interface ProjectDetailsProps {
   viewer: ProjectViewer;
   people: ProjectPerson[];
   peopleById: Map<string, ProjectPerson>;
+  backHref?: string;
+  editHref?: string;
   onStatusChange: (project: ProjectRecord, status: ProjectStatus) => void;
-  onAddMember: (project: ProjectRecord, member: ProjectPerson) => void;
+  onAddMembers: (project: ProjectRecord, members: ProjectPerson[]) => void;
   onRemoveMember: (project: ProjectRecord, member: ProjectPerson) => void;
 }
 

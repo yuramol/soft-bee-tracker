@@ -26,7 +26,9 @@ describe('getReportSource', () => {
     await expect(getReportSource(RANGE)).resolves.toEqual({
       entries: [{ memberId: 'u3', projectId: 'p1', minutes: 480 }],
       absences: [{ id: 'a1', memberId: 'u3', leaveType: 'vacation', startDate: '2026-11-10', endDate: '2026-11-11' }],
-      people: [{ id: 'u3', firstName: 'Alex', lastName: 'Smith', role: 'worker', position: null, status: 'active' }],
+      people: [
+        { id: 'u3', firstName: 'Alex', lastName: 'Smith', email: 'alex@softbee.dev', role: 'worker', position: null, status: 'active' }
+      ],
       projects: [expect.objectContaining({ id: 'p1', name: 'Fundayo', managerId: 'u2', memberIds: ['u2', 'u3'] })]
     });
     expect(rpc).toHaveBeenCalledWith('get_report_time', { from_date: RANGE.from, to_date: RANGE.to });
@@ -37,7 +39,7 @@ describe('getReportSource', () => {
 
   it('throws an ApiError when any read fails', async () => {
     mockTables();
-    mockRpc({ get_project_members: { data: null, error: { message: 'permission denied' }, status: 403 } });
+    mockRpc({ get_project_people: { data: null, error: { message: 'permission denied' }, status: 403 } });
 
     await expect(getReportSource(RANGE)).rejects.toEqual({ message: 'permission denied', statusCode: 403 });
   });
@@ -46,12 +48,17 @@ describe('getReportSource', () => {
 function mockRpc(overrides: Record<string, QueryResult>) {
   const results: Record<string, QueryResult> = {
     get_report_time: ok([{ user_id: 'u3', project_id: 'p1', minutes: 480 }]),
-    get_project_members: ok([
-      { project_id: 'p1', user_id: 'u2' },
-      { project_id: 'p1', user_id: 'u3' }
-    ]),
     get_project_people: ok([
-      { id: 'u3', first_name: 'Alex', last_name: 'Smith', role: 'worker', positions: [], is_confirmed: true, is_blocked: false }
+      {
+        id: 'u3',
+        first_name: 'Alex',
+        last_name: 'Smith',
+        email: 'alex@softbee.dev',
+        role: 'worker',
+        positions: [],
+        is_confirmed: true,
+        is_blocked: false
+      }
     ]),
     ...overrides
   };
@@ -81,7 +88,8 @@ function mockTables() {
       status: 'active',
       type: 'time_material',
       manager_id: 'u2',
-      links: []
+      links: [],
+      project_members: [{ user_id: 'u2' }, { user_id: 'u3' }]
     }
   ]);
 

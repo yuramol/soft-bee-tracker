@@ -38,11 +38,6 @@ export interface ProjectRecord {
   updatedAt: string;
 }
 
-export interface ProjectMember {
-  projectId: string;
-  userId: string;
-}
-
 export type ProjectMembership = 'manager' | 'member';
 
 export interface MemberProject {
@@ -80,4 +75,9 @@ export type UpdateProjectResult = { status: 'saved'; project: Project } | { stat
 export interface ProjectMemberInput {
   projectId: string;
   userId: string;
+}
+
+export interface AddProjectMembersInput {
+  projectId: string;
+  userIds: string[];
 }

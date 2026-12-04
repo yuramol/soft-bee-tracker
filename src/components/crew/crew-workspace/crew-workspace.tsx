@@ -1,6 +1,7 @@
 'use client';
 
 import { UsersIcon } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
@@ -27,8 +28,8 @@ import {
   type CrewViewer
 } from '@/lib/api/crew';
 import {
+  buildCrewHref,
   countPendingLeave,
-  DEFAULT_CREW_FILTERS,
   filterMembers,
   getCrewPermissions,
   getFullName,
@@ -36,12 +37,14 @@ import {
   getPositions,
   getVisibleLeaveRequests,
   getVisibleMembers,
+  parseCrewFilters,
+  parseCrewTab,
   summarizeTeamTime,
   type CrewFilters as CrewFiltersValue
-} from '@/lib/crew';
-import { formatText } from '@/lib/format-text';
-import { getLeaveConflicts } from '@/lib/leave-conflicts';
-import { buildTeamReportHref } from '@/lib/team-report-params';
+} from '@/lib/crew/crew';
+import { formatText } from '@/lib/format/format-text';
+import { getLeaveConflicts } from '@/lib/leave/leave-conflicts';
+import { buildTeamReportHref } from '@/lib/reports/team-report-params';
 import content from '../content.json';
 
 export function CrewWorkspace({ viewer }: CrewWorkspaceProps) {
@@ -63,8 +66,10 @@ export function CrewWorkspace({ viewer }: CrewWorkspaceProps) {
 }
 
 function CrewWorkspaceContent({ crew, viewer }: CrewWorkspaceContentProps) {
-  const [filters, setFilters] = useState<CrewFiltersValue>(DEFAULT_CREW_FILTERS);
-  const [tab, setTab] = useState<CrewTab>('people');
+  const searchParams = useSearchParams();
+  const filters = parseCrewFilters(searchParams);
+  const tab = parseCrewTab(searchParams);
+  const currentCrewHref = buildCrewHref(filters, tab);
   const [pendingAction, setPendingAction] = useState<PendingMemberAction | null>(null);
   const [isActionDialogOpen, setIsActionDialogOpen] = useState(false);
   const [today] = useState(() => new Date());
@@ -89,9 +94,13 @@ function CrewWorkspaceContent({ crew, viewer }: CrewWorkspaceContentProps) {
     memberIds: filteredMembers.length === members.length ? [] : filteredMembers.map((member) => member.id)
   });
 
+  function handleFiltersChange(nextFilters: CrewFiltersValue) {
+    window.history.replaceState(null, '', buildCrewHref(nextFilters, tab));
+  }
+
   function handleTabChange(value: string | number | null) {
     if (value === 'people' || value === 'leave') {
-      setTab(value);
+      window.history.replaceState(null, '', buildCrewHref(filters, value));
     }
   }
 
@@ -168,7 +177,7 @@ function CrewWorkspaceContent({ crew, viewer }: CrewWorkspaceContentProps) {
         </TabsList>
 
         <TabsContent value='people' className='flex flex-col gap-5'>
-          <CrewFilters filters={filters} positions={getPositions(visibleMembers)} onChange={setFilters} />
+          <CrewFilters filters={filters} positions={getPositions(visibleMembers)} onChange={handleFiltersChange} />
 
           <p className='text-muted-foreground text-sm'>{formatText(content.people.count, { count: filteredMembers.length })}</p>
 
@@ -179,6 +188,7 @@ function CrewWorkspaceContent({ crew, viewer }: CrewWorkspaceContentProps) {
                   key={member.id}
                   member={member}
                   managerNames={getManagerNames(member, membersById)}
+                  backHref={currentCrewHref}
                   // admins manage others; their own role and access are off limits (rls agrees)
                   canManage={permissions.canManageMembers && member.id !== viewer.id}
                   onAction={handleMemberAction}
@@ -248,8 +258,6 @@ function getAccessDialogCopy(type: Exclude<MemberActionType, 'role'>, member: Cr
     isDestructive: type === 'block'
   };
 }
-
-type CrewTab = 'people' | 'leave';
 
 interface PendingMemberAction {
   type: MemberActionType;

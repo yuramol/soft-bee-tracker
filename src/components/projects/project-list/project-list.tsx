@@ -12,23 +12,39 @@ import { Button } from '@ui/button';
 import { Field, FieldLabel } from '@ui/field';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui/select';
 import type { UserRole } from '@/lib/api/auth';
-import type { ProjectRecord, ProjectStatus } from '@/lib/api/projects';
+import type { ProjectRecord } from '@/lib/api/projects';
 import type { ProjectPerson } from '@/lib/api/users';
-import { formatText } from '@/lib/format-text';
-import { buildProjectHref, filterProjects, getDescriptionSummary, getShortName, type ProjectFilters } from '@/lib/projects';
+import { formatText } from '@/lib/format/format-text';
+import { getFullName } from '@/lib/crew/crew';
+import {
+  ALL_FILTER,
+  buildProjectHref,
+  filterProjects,
+  getDescriptionSummary,
+  getManagerOptions,
+  type ProjectFilters,
+  type ProjectStatusFilter
+} from '@/lib/projects/projects';
 import { cn } from '@/lib/utils';
 import content from '../content.json';
 
 export function ProjectList({ projects, filters, role, peopleById, createAction, onFiltersChange }: ProjectListProps) {
   const filteredProjects = filterProjects(projects, filters);
+  const managerOptions = [{ value: ALL_FILTER, label: content.list.managerAll }, ...getManagerOptions(projects, peopleById)];
 
   function handleQueryChange(event: React.ChangeEvent<HTMLInputElement>) {
     onFiltersChange({ ...filters, query: event.target.value });
   }
 
-  function handleStatusChange(value: ProjectStatus | null) {
+  function handleStatusChange(value: ProjectStatusFilter | null) {
     if (value) {
       onFiltersChange({ ...filters, status: value });
+    }
+  }
+
+  function handleManagerChange(value: string | null) {
+    if (value) {
+      onFiltersChange({ ...filters, managerId: value });
     }
   }
 
@@ -37,8 +53,8 @@ export function ProjectList({ projects, filters, role, peopleById, createAction,
       <PageHeader title={content.title} actions={createAction} />
 
       <div className='flex flex-col gap-6'>
-        <div className='grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:max-w-4xl'>
-          <Field>
+        <div className='grid gap-3 sm:grid-cols-2 lg:max-w-4xl lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]'>
+          <Field className='sm:col-span-2 lg:col-span-1'>
             <FieldLabel htmlFor='projectSearch'>{content.list.searchLabel}</FieldLabel>
             <IconInput
               id='projectSearch'
@@ -51,7 +67,7 @@ export function ProjectList({ projects, filters, role, peopleById, createAction,
           </Field>
           <Field>
             <FieldLabel htmlFor='projectStatus'>{content.list.statusLabel}</FieldLabel>
-            <Select<ProjectStatus> value={filters.status} onValueChange={handleStatusChange} items={STATUS_OPTIONS}>
+            <Select<ProjectStatusFilter> value={filters.status} onValueChange={handleStatusChange} items={STATUS_OPTIONS}>
               <SelectTrigger id='projectStatus' className='w-full'>
                 <SelectValue />
               </SelectTrigger>
@@ -64,15 +80,31 @@ export function ProjectList({ projects, filters, role, peopleById, createAction,
               </SelectContent>
             </Select>
           </Field>
+          <Field>
+            <FieldLabel htmlFor='projectManager'>{content.list.managerFilterLabel}</FieldLabel>
+            <Select<string> value={filters.managerId} onValueChange={handleManagerChange} items={managerOptions}>
+              <SelectTrigger id='projectManager' className='w-full'>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {managerOptions.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
         </div>
 
         {filteredProjects.length > 0 ? (
-          <ul className='animate-in fade-in flex flex-col gap-3 duration-500'>
+          <ul className='flex flex-col gap-3'>
             {filteredProjects.map((project) => (
               <ProjectListCard
                 key={project.id}
                 project={project}
                 manager={project.managerId ? peopleById.get(project.managerId) : undefined}
+                href={buildProjectHref(project.id, undefined, filters)}
               />
             ))}
           </ul>
@@ -84,7 +116,7 @@ export function ProjectList({ projects, filters, role, peopleById, createAction,
   );
 }
 
-function ProjectListCard({ project, manager }: ProjectListCardProps) {
+function ProjectListCard({ project, manager, href }: ProjectListCardProps) {
   const summary = getDescriptionSummary(project.description);
   const memberCount = project.memberIds.length;
 
@@ -101,7 +133,7 @@ function ProjectListCard({ project, manager }: ProjectListCardProps) {
       </div>
 
       <div className='text-muted-foreground flex flex-wrap gap-x-3 gap-y-0.5 text-sm lg:flex-col'>
-        <span className='truncate'>{formatText(content.list.managerLabel, { name: manager ? getShortName(manager) : '—' })}</span>
+        <span className='truncate'>{formatText(content.list.managerLabel, { name: manager ? getFullName(manager) : '—' })}</span>
         <span>{memberCount === 1 ? content.list.oneMember : formatText(content.list.members, { count: memberCount })}</span>
       </div>
 
@@ -110,7 +142,7 @@ function ProjectListCard({ project, manager }: ProjectListCardProps) {
         <Button
           variant='outline'
           aria-label={formatText(content.list.openLabel, { name: project.name })}
-          render={<Link href={buildProjectHref(project.id)} />}
+          render={<Link href={href} />}
           nativeButton={false}
         >
           {content.list.open}
@@ -126,9 +158,10 @@ function ProjectListEmpty({ hasAnyProjects, role }: ProjectListEmptyProps) {
   return <EmptyState icon={FolderKanbanIcon} title={copy.title} description={copy.description} />;
 }
 
-const STATUS_OPTIONS: Array<{ value: ProjectStatus; label: string }> = [
+const STATUS_OPTIONS: Array<{ value: ProjectStatusFilter; label: string }> = [
   { value: 'active', label: content.status.active },
-  { value: 'archived', label: content.status.archived }
+  { value: 'archived', label: content.status.archived },
+  { value: ALL_FILTER, label: content.list.statusAll }
 ];
 
 interface ProjectListProps {
@@ -143,6 +176,7 @@ interface ProjectListProps {
 interface ProjectListCardProps {
   project: ProjectRecord;
   manager: ProjectPerson | undefined;
+  href: string;
 }
 
 interface ProjectListEmptyProps {

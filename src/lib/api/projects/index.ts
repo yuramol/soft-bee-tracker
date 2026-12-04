@@ -1,10 +1,12 @@
 export {
   addProjectMember,
+  addProjectMembers,
   createProject,
   removeProjectMember,
   updateProject,
   updateProjectStatus,
   useAddProjectMember,
+  useAddProjectMembers,
   useCreateProject,
   useRemoveProjectMember,
   useUpdateProject,
@@ -12,7 +14,6 @@ export {
 } from './mutations';
 export {
   getMyProjects,
-  getProjectMembers,
   getProjectRecords,
   getProjects,
   getUserProjects,
@@ -24,12 +25,12 @@ export {
   useUserProjects
 } from './queries';
 export type {
+  AddProjectMembersInput,
   CreatedProject,
   CreateProjectInput,
   MemberProject,
   Project,
   ProjectLink,
-  ProjectMember,
   ProjectMemberInput,
   ProjectMembership,
   ProjectRecord,
