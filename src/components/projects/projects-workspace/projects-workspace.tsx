@@ -15,7 +15,7 @@ import { ProjectsPageSkeleton } from '@components/projects/projects-skeleton';
 import { Button } from '@ui/button';
 import type { UserRole } from '@/lib/api/auth';
 import {
-  useAddProjectMember,
+  useAddProjectMembers,
   useCreateProject,
   useProjectRecords,
   useRemoveProjectMember,
@@ -55,7 +55,7 @@ export function ProjectsWorkspace({ viewerId, role }: ProjectsWorkspaceProps) {
   const createProject = useCreateProject();
   const updateProject = useUpdateProject();
   const updateProjectStatus = useUpdateProjectStatus();
-  const addProjectMember = useAddProjectMember();
+  const addProjectMembers = useAddProjectMembers();
   const removeProjectMember = useRemoveProjectMember();
 
   const viewer: ProjectViewer = { id: viewerId, role };
@@ -124,10 +124,18 @@ export function ProjectsWorkspace({ viewerId, role }: ProjectsWorkspaceProps) {
     }
   }
 
-  async function addMember(target: ProjectRecord, member: ProjectPerson) {
+  async function addMembers(target: ProjectRecord, members: ProjectPerson[]) {
+    if (members.length === 0) {
+      return;
+    }
+
     try {
-      await addProjectMember.mutateAsync({ projectId: target.id, userId: member.id });
-      toast.success(formatText(content.details.members.added, { name: getFullName(member), project: target.name }));
+      await addProjectMembers.mutateAsync({ projectId: target.id, userIds: members.map((member) => member.id) });
+      toast.success(
+        members.length === 1
+          ? formatText(content.details.members.added, { name: getFullName(members[0]), project: target.name })
+          : formatText(content.details.members.addedMany, { count: members.length, project: target.name })
+      );
     } catch (error) {
       toast.error(toApiError(error).message);
     }
@@ -146,8 +154,8 @@ export function ProjectsWorkspace({ viewerId, role }: ProjectsWorkspaceProps) {
     void changeStatus(target, status);
   }
 
-  function handleAddMember(target: ProjectRecord, member: ProjectPerson) {
-    void addMember(target, member);
+  function handleAddMembers(target: ProjectRecord, members: ProjectPerson[]) {
+    void addMembers(target, members);
   }
 
   function handleRemoveMember(target: ProjectRecord, member: ProjectPerson) {
@@ -216,7 +224,7 @@ export function ProjectsWorkspace({ viewerId, role }: ProjectsWorkspaceProps) {
       backHref={buildProjectHref(undefined, undefined, filters)}
       editHref={buildProjectHref(project.id, 'edit', filters)}
       onStatusChange={handleStatusChange}
-      onAddMember={handleAddMember}
+      onAddMembers={handleAddMembers}
       onRemoveMember={handleRemoveMember}
     />
   );

@@ -31,7 +31,7 @@ export function ProjectDetails({
   backHref = buildProjectHref(),
   editHref: editHrefProp,
   onStatusChange,
-  onAddMember,
+  onAddMembers,
   onRemoveMember
 }: ProjectDetailsProps) {
   const [isStatusDialogOpen, setIsStatusDialogOpen] = useState(false);
@@ -109,7 +109,7 @@ export function ProjectDetails({
           peopleById={peopleById}
           canManage={access.canManageMembers}
           addableMembers={access.canManageMembers ? getAddableMembers(project, people) : []}
-          onAdd={onAddMember}
+          onAdd={onAddMembers}
           onRemove={onRemoveMember}
         />
 
@@ -223,7 +223,7 @@ interface ProjectDetailsProps {
   backHref?: string;
   editHref?: string;
   onStatusChange: (project: ProjectRecord, status: ProjectStatus) => void;
-  onAddMember: (project: ProjectRecord, member: ProjectPerson) => void;
+  onAddMembers: (project: ProjectRecord, members: ProjectPerson[]) => void;
   onRemoveMember: (project: ProjectRecord, member: ProjectPerson) => void;
 }
 
