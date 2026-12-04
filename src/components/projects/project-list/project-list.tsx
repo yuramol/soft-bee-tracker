@@ -98,7 +98,7 @@ export function ProjectList({ projects, filters, role, peopleById, createAction,
         </div>
 
         {filteredProjects.length > 0 ? (
-          <ul className='animate-in fade-in flex flex-col gap-3 duration-500'>
+          <ul className='flex flex-col gap-3'>
             {filteredProjects.map((project) => (
               <ProjectListCard
                 key={project.id}
