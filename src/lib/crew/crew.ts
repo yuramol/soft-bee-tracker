@@ -159,6 +159,13 @@ export function getManagerNames(member: Pick<CrewMember, 'managerIds'>, membersB
   });
 }
 
+export function getVisibleProjectSummary(projects: string[], maxVisible = MAX_VISIBLE_MEMBER_PROJECTS): VisibleProjectSummary {
+  const visible = projects.slice(0, maxVisible);
+  const hiddenCount = Math.max(0, projects.length - visible.length);
+
+  return { visible, hiddenCount };
+}
+
 // managers can't decide on their own leave (the database refuses it); admins can
 export function canReviewLeaveRequest(request: Pick<CrewLeaveRequest, 'memberId' | 'status'>, viewer: CrewViewer): boolean {
   return request.status === 'pending' && (viewer.role === 'admin' || (viewer.role === 'manager' && request.memberId !== viewer.id));
@@ -239,6 +246,8 @@ const CREW_FROM_PARAM = 'from';
 
 export type CrewTab = 'people' | 'leave';
 
+export const MAX_VISIBLE_MEMBER_PROJECTS = 2;
+
 export const ALL_FILTER = 'all';
 
 export const DEFAULT_CREW_FILTERS: CrewFilters = { query: '', role: ALL_FILTER, position: ALL_FILTER, statuses: ['active'] };
@@ -273,6 +282,11 @@ export interface CrewFilters {
 export interface TeamTimeSummary {
   projects: Array<{ project: string; minutes: number }>;
   totalMinutes: number;
+}
+
+export interface VisibleProjectSummary {
+  visible: string[];
+  hiddenCount: number;
 }
 
 interface DisplayNameSource {

@@ -16,6 +16,7 @@ import {
   getSafeCrewBackHref,
   getVisibleLeaveRequests,
   getVisibleMembers,
+  getVisibleProjectSummary,
   parseCrewFilters,
   parseCrewTab,
   summarizeTeamTime,
@@ -202,6 +203,21 @@ describe('getPositions', () => {
 
   it('skips people without a position', () => {
     expect(getPositions([member({ id: 'm5', position: null })])).toEqual([]);
+  });
+});
+
+describe('getVisibleProjectSummary', () => {
+  it('shows up to two project names with no overflow count when two or fewer exist', () => {
+    expect(getVisibleProjectSummary([])).toEqual({ visible: [], hiddenCount: 0 });
+    expect(getVisibleProjectSummary(['Atlas'])).toEqual({ visible: ['Atlas'], hiddenCount: 0 });
+    expect(getVisibleProjectSummary(['Atlas', 'Helios'])).toEqual({ visible: ['Atlas', 'Helios'], hiddenCount: 0 });
+  });
+
+  it('caps visible project names at two and reports the remaining count', () => {
+    expect(getVisibleProjectSummary(['Atlas', 'Helios', 'Nova', 'Orion'])).toEqual({
+      visible: ['Atlas', 'Helios'],
+      hiddenCount: 2
+    });
   });
 });
 
