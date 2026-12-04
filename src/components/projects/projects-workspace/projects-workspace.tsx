@@ -3,7 +3,6 @@
 import { ArrowLeftIcon, FolderSearchIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useState } from 'react';
 import { toast } from 'sonner';
 
 import { EmptyState } from '@components/common/empty-state/empty-state';
@@ -31,13 +30,13 @@ import { getFullName } from '@/lib/crew/crew';
 import { formatText } from '@/lib/format/format-text';
 import {
   buildProjectHref,
-  DEFAULT_PROJECT_FILTERS,
   getManagerCandidates,
   getProjectAccess,
   getProjectChanges,
   getProjectsPermissions,
   getVisibleProjects,
   isProjectNameTaken,
+  parseProjectFilters,
   parseProjectParams,
   type CreateProjectValues,
   type ProjectFilters,
@@ -50,7 +49,7 @@ import content from '../content.json';
 export function ProjectsWorkspace({ viewerId, role }: ProjectsWorkspaceProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [filters, setFilters] = useState<ProjectFilters>(DEFAULT_PROJECT_FILTERS);
+  const filters = parseProjectFilters(searchParams);
   const projectsQuery = useProjectRecords();
   const peopleQuery = useProjectPeople();
   const createProject = useCreateProject();
@@ -68,6 +67,10 @@ export function ProjectsWorkspace({ viewerId, role }: ProjectsWorkspaceProps) {
   const peopleById = new Map(people.map((person) => [person.id, person]));
   const project = projectId ? visibleProjects.find((item) => item.id === projectId) : undefined;
   const loadError = projectsQuery.error ?? peopleQuery.error;
+
+  function handleFiltersChange(nextFilters: ProjectFilters) {
+    window.history.replaceState(null, '', buildProjectHref(undefined, undefined, nextFilters));
+  }
 
   function handleRetry() {
     void projectsQuery.refetch();
@@ -104,7 +107,7 @@ export function ProjectsWorkspace({ viewerId, role }: ProjectsWorkspaceProps) {
       }
 
       toast.success(formatText(content.edit.saved, { name: result.project.name }));
-      router.push(buildProjectHref(result.project.id));
+      router.push(buildProjectHref(result.project.id, undefined, filters));
 
       return 'saved';
     } catch (error) {
@@ -166,7 +169,7 @@ export function ProjectsWorkspace({ viewerId, role }: ProjectsWorkspaceProps) {
         filters={filters}
         role={role}
         peopleById={peopleById}
-        onFiltersChange={setFilters}
+        onFiltersChange={handleFiltersChange}
         createAction={
           permissions.canCreate ? (
             <CreateProjectDialog
@@ -196,6 +199,7 @@ export function ProjectsWorkspace({ viewerId, role }: ProjectsWorkspaceProps) {
         project={project}
         editableFields={access.editableFields}
         managerCandidates={getManagerCandidates(people, [viewer.id, project.managerId])}
+        detailsHref={buildProjectHref(project.id, undefined, filters)}
         isNameTaken={checkNameTaken}
         onSave={handleSave}
       />
@@ -209,6 +213,8 @@ export function ProjectsWorkspace({ viewerId, role }: ProjectsWorkspaceProps) {
       viewer={viewer}
       people={people}
       peopleById={peopleById}
+      backHref={buildProjectHref(undefined, undefined, filters)}
+      editHref={buildProjectHref(project.id, 'edit', filters)}
       onStatusChange={handleStatusChange}
       onAddMember={handleAddMember}
       onRemoveMember={handleRemoveMember}

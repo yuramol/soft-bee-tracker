@@ -36,6 +36,81 @@ export function filterMembers(members: CrewMember[], filters: CrewFilters): Crew
   });
 }
 
+export function parseCrewFilters(searchParams: Pick<URLSearchParams, 'get'>): CrewFilters {
+  const rawRole = searchParams.get(CREW_ROLE_PARAM);
+  const rawPosition = searchParams.get(CREW_POSITION_PARAM);
+
+  return {
+    query: searchParams.get(CREW_QUERY_PARAM) ?? '',
+    role: isUserRole(rawRole) ? rawRole : ALL_FILTER,
+    position: rawPosition || ALL_FILTER,
+    statuses: parseCrewStatuses(searchParams.get(CREW_STATUS_PARAM))
+  };
+}
+
+export function parseCrewTab(searchParams: Pick<URLSearchParams, 'get'>): CrewTab {
+  return searchParams.get(CREW_TAB_PARAM) === 'leave' ? 'leave' : 'people';
+}
+
+export function buildCrewHref(filters: CrewFilters, tab: CrewTab = 'people'): string {
+  const params = new URLSearchParams();
+
+  if (tab === 'leave') {
+    params.set(CREW_TAB_PARAM, tab);
+  }
+
+  if (filters.query.trim()) {
+    params.set(CREW_QUERY_PARAM, filters.query);
+  }
+
+  if (filters.role !== ALL_FILTER) {
+    params.set(CREW_ROLE_PARAM, filters.role);
+  }
+
+  if (filters.position && filters.position !== ALL_FILTER) {
+    params.set(CREW_POSITION_PARAM, filters.position);
+  }
+
+  if (filters.statuses.length === 0) {
+    params.set(CREW_STATUS_PARAM, ALL_FILTER);
+  } else if (!isDefaultCrewStatuses(filters.statuses)) {
+    params.set(CREW_STATUS_PARAM, filters.statuses.join(','));
+  }
+
+  const search = params.toString();
+
+  return search ? `${ROUTES.CREW}?${search}` : ROUTES.CREW;
+}
+
+function parseCrewStatuses(raw: string | null): CrewStatus[] {
+  if (raw === null) {
+    return DEFAULT_CREW_FILTERS.statuses;
+  }
+
+  if (raw === ALL_FILTER) {
+    return [];
+  }
+
+  const statuses = [...new Set(raw.split(',').filter(isCrewStatus))];
+
+  return statuses.length > 0 ? statuses : DEFAULT_CREW_FILTERS.statuses;
+}
+
+function isDefaultCrewStatuses(statuses: CrewStatus[]): boolean {
+  return (
+    statuses.length === DEFAULT_CREW_FILTERS.statuses.length &&
+    statuses.every((value, index) => value === DEFAULT_CREW_FILTERS.statuses[index])
+  );
+}
+
+function isUserRole(value: string | null): value is UserRole {
+  return value === 'admin' || value === 'manager' || value === 'worker';
+}
+
+function isCrewStatus(value: string): value is CrewStatus {
+  return value === 'active' || value === 'pending' || value === 'blocked';
+}
+
 export function getPositions(members: CrewMember[]): string[] {
   return [...new Set(members.flatMap((member) => (member.position ? [member.position] : [])))].sort((a, b) => a.localeCompare(b));
 }
@@ -110,8 +185,26 @@ export function getTrackerReviewRange(now: Date): DateKeyRange {
   return { start: getPeriodRange(subMonths(now, 1), 'month').start, end: getPeriodRange(now, 'month').end };
 }
 
-export function getMemberProfileHref(memberId: string): string {
-  return `${ROUTES.PROFILE}/${encodeURIComponent(memberId)}`;
+export function getMemberProfileHref(memberId: string, backHref?: string): string {
+  const base = `${ROUTES.PROFILE}/${encodeURIComponent(memberId)}`;
+
+  if (!backHref || backHref === ROUTES.CREW) {
+    return base;
+  }
+
+  const params = new URLSearchParams({ [CREW_FROM_PARAM]: backHref });
+
+  return `${base}?${params.toString()}`;
+}
+
+export function getSafeCrewBackHref(raw: string | string[] | undefined): string {
+  const value = Array.isArray(raw) ? raw[0] : raw;
+
+  if (!value || !value.startsWith(`${ROUTES.CREW}?`)) {
+    return ROUTES.CREW;
+  }
+
+  return value;
 }
 
 // Profile links come from user input, so only plain web URLs are rendered as links
@@ -136,6 +229,15 @@ export function computeMemberLeaveBalances(
 ): Record<LeaveType, LeaveBalance> {
   return computeLeaveBalances(allowances, requests, year);
 }
+
+const CREW_QUERY_PARAM = 'q';
+const CREW_ROLE_PARAM = 'role';
+const CREW_POSITION_PARAM = 'position';
+const CREW_STATUS_PARAM = 'status';
+const CREW_TAB_PARAM = 'tab';
+const CREW_FROM_PARAM = 'from';
+
+export type CrewTab = 'people' | 'leave';
 
 export const ALL_FILTER = 'all';
 

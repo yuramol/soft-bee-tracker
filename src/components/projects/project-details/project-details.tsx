@@ -28,6 +28,8 @@ export function ProjectDetails({
   viewer,
   people,
   peopleById,
+  backHref = buildProjectHref(),
+  editHref: editHrefProp,
   onStatusChange,
   onAddMember,
   onRemoveMember
@@ -38,7 +40,7 @@ export function ProjectDetails({
   const statusCopy = isArchived ? content.details.restoreDialog : content.details.archiveDialog;
   const manager = project.managerId ? peopleById.get(project.managerId) : undefined;
   const managerName = manager ? getFullName(manager) : '—';
-  const editHref = buildProjectHref(project.id, 'edit');
+  const editHref = editHrefProp ?? buildProjectHref(project.id, 'edit');
 
   function handleStatusClick() {
     setIsStatusDialogOpen(true);
@@ -52,7 +54,7 @@ export function ProjectDetails({
   return (
     <div className='flex flex-col gap-6'>
       <Link
-        href={buildProjectHref()}
+        href={backHref}
         className='text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 flex w-fit items-center gap-1.5 rounded-md text-sm outline-none focus-visible:ring-3'
       >
         <ArrowLeftIcon className='size-4' />
@@ -218,6 +220,8 @@ interface ProjectDetailsProps {
   viewer: ProjectViewer;
   people: ProjectPerson[];
   peopleById: Map<string, ProjectPerson>;
+  backHref?: string;
+  editHref?: string;
   onStatusChange: (project: ProjectRecord, status: ProjectStatus) => void;
   onAddMember: (project: ProjectRecord, member: ProjectPerson) => void;
   onRemoveMember: (project: ProjectRecord, member: ProjectPerson) => void;

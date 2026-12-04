@@ -13,9 +13,9 @@ import { cn, getUserAvatarFallback } from '@/lib/utils';
 import type { CrewMember } from '@/lib/api/crew';
 import content from '../content.json';
 
-export function CrewMemberCard({ member, managerNames, canManage, onAction }: CrewMemberCardProps) {
+export function CrewMemberCard({ member, managerNames, backHref, canManage, onAction }: CrewMemberCardProps) {
   const name = getFullName(member);
-  const profileHref = getMemberProfileHref(member.id);
+  const profileHref = getMemberProfileHref(member.id, backHref);
 
   return (
     <li
@@ -113,6 +113,7 @@ export type MemberActionHandler = (type: MemberActionType, member: CrewMember) =
 interface CrewMemberCardProps {
   member: CrewMember;
   managerNames: string[];
+  backHref?: string;
   canManage: boolean;
   onAction: MemberActionHandler;
 }

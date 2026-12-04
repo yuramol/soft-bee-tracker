@@ -1,4 +1,7 @@
+import { Suspense } from 'react';
+
 import { PageHeader } from '@components/common/page-header/page-header';
+import { CrewWorkspaceSkeleton } from '@components/crew/crew-workspace/crew-workspace-skeleton';
 import { CrewWorkspace } from '@components/crew/crew-workspace/crew-workspace';
 import { InviteMemberDialog } from '@components/crew/invite-member-dialog/invite-member-dialog';
 import { ROUTES } from '@/constants';
@@ -18,7 +21,9 @@ export default async function CrewPage() {
   return (
     <>
       <PageHeader title={content.title} actions={inviteAction} />
-      <CrewWorkspace viewer={{ id: profile.id, role: profile.role }} />
+      <Suspense fallback={<CrewWorkspaceSkeleton />}>
+        <CrewWorkspace viewer={{ id: profile.id, role: profile.role }} />
+      </Suspense>
     </>
   );
 }
