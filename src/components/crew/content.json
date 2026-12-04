@@ -28,7 +28,8 @@
     "positionLabel": "Position",
     "allPositions": "All positions",
     "statusLabel": "Status",
-    "allStatuses": "All statuses"
+    "allStatuses": "All statuses",
+    "selectedCount": "{first} +{count}"
   },
   "people": {
     "count": "{count} people",

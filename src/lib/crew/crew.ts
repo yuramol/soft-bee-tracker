@@ -30,7 +30,7 @@ export function filterMembers(members: CrewMember[], filters: CrewFilters): Crew
     const matchesQuery = !query || `${member.firstName} ${member.lastName} ${member.email}`.toLowerCase().includes(query);
     const matchesRole = filters.role === ALL_FILTER || member.role === filters.role;
     const matchesPosition = filters.position === ALL_FILTER || member.position === filters.position;
-    const matchesStatus = filters.status === ALL_FILTER || member.status === filters.status;
+    const matchesStatus = filters.statuses.length === 0 || filters.statuses.includes(member.status);
 
     return matchesQuery && matchesRole && matchesPosition && matchesStatus;
   });
@@ -139,7 +139,7 @@ export function computeMemberLeaveBalances(
 
 export const ALL_FILTER = 'all';
 
-export const DEFAULT_CREW_FILTERS: CrewFilters = { query: '', role: ALL_FILTER, position: ALL_FILTER, status: 'active' };
+export const DEFAULT_CREW_FILTERS: CrewFilters = { query: '', role: ALL_FILTER, position: ALL_FILTER, statuses: ['active'] };
 
 const CREW_PERMISSIONS: Record<UserRole, CrewPermissions> = {
   admin: { canViewCrew: true, canInvite: true, canManageMembers: true, canReviewLeave: true, canReviewTime: true },
@@ -165,7 +165,7 @@ export interface CrewFilters {
   query: string;
   role: UserRole | typeof ALL_FILTER;
   position: string;
-  status: CrewStatus | typeof ALL_FILTER;
+  statuses: CrewStatus[];
 }
 
 export interface TeamTimeSummary {

@@ -109,14 +109,31 @@ describe('filterMembers', () => {
     expect(filterMembers(CREW, DEFAULT_CREW_FILTERS).map((item) => item.id)).toEqual(['m1']);
   });
 
+  it('shows all statuses when no status is selected', () => {
+    expect(filterMembers(CREW, { ...DEFAULT_CREW_FILTERS, statuses: [] }).map((item) => item.id)).toEqual(['m1', 'm2', 'm3']);
+  });
+
+  it('matches users with any of the selected statuses', () => {
+    expect(filterMembers(CREW, { ...DEFAULT_CREW_FILTERS, statuses: ['active', 'pending'] }).map((item) => item.id)).toEqual(['m1', 'm3']);
+    expect(filterMembers(CREW, { ...DEFAULT_CREW_FILTERS, statuses: ['pending', 'blocked'] }).map((item) => item.id)).toEqual(['m2', 'm3']);
+    expect(filterMembers(CREW, { ...DEFAULT_CREW_FILTERS, statuses: ['active', 'pending', 'blocked'] }).map((item) => item.id)).toEqual([
+      'm1',
+      'm2',
+      'm3'
+    ]);
+  });
+
   it('matches name or email case-insensitively', () => {
-    expect(filterMembers(CREW, { ...DEFAULT_CREW_FILTERS, status: 'all', query: ' TARAS ' }).map((item) => item.id)).toEqual(['m2']);
-    expect(filterMembers(CREW, { ...DEFAULT_CREW_FILTERS, status: 'all', query: 'iryna@' }).map((item) => item.id)).toEqual(['m1', 'm3']);
+    expect(filterMembers(CREW, { ...DEFAULT_CREW_FILTERS, statuses: [], query: ' TARAS ' }).map((item) => item.id)).toEqual(['m2']);
+    expect(filterMembers(CREW, { ...DEFAULT_CREW_FILTERS, statuses: [], query: 'iryna@' }).map((item) => item.id)).toEqual(['m1', 'm3']);
   });
 
   it('combines role, position and status filters', () => {
-    expect(filterMembers(CREW, { ...DEFAULT_CREW_FILTERS, role: 'worker', status: 'blocked' }).map((item) => item.id)).toEqual(['m2']);
-    expect(filterMembers(CREW, { ...DEFAULT_CREW_FILTERS, status: 'all', position: 'Project manager' }).map((item) => item.id)).toEqual([
+    expect(filterMembers(CREW, { ...DEFAULT_CREW_FILTERS, role: 'worker', statuses: ['blocked'] }).map((item) => item.id)).toEqual(['m2']);
+    expect(
+      filterMembers(CREW, { ...DEFAULT_CREW_FILTERS, role: 'worker', statuses: ['active', 'blocked'] }).map((item) => item.id)
+    ).toEqual(['m1', 'm2']);
+    expect(filterMembers(CREW, { ...DEFAULT_CREW_FILTERS, statuses: [], position: 'Project manager' }).map((item) => item.id)).toEqual([
       'm3'
     ]);
   });
