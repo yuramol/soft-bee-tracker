@@ -37,7 +37,9 @@ export function ReportsWorkspace({ report, options, role, todayKey }: ReportsWor
     }
 
     startTransition(() => {
-      router.push(`${ROUTES.REPORTS}${buildReportSearch(filters)}`);
+      const href = isSameFilters(filters, defaults) ? ROUTES.REPORTS : `${ROUTES.REPORTS}${buildReportSearch(filters)}`;
+
+      router.push(href);
     });
   }
 

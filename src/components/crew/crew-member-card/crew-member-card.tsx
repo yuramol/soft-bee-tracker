@@ -7,15 +7,16 @@ import { MemberStatusBadge } from '@components/crew/member-status-badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@ui/avatar';
 import { Button } from '@ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@ui/dropdown-menu';
-import { getFullName, getMemberProfileHref } from '@/lib/crew/crew';
+import { Popover, PopoverContent, PopoverHeader, PopoverTitle, PopoverTrigger } from '@ui/popover';
+import { getFullName, getMemberProfileHref, getVisibleProjectSummary } from '@/lib/crew/crew';
 import { formatText } from '@/lib/format/format-text';
 import { cn, getUserAvatarFallback } from '@/lib/utils';
 import type { CrewMember } from '@/lib/api/crew';
 import content from '../content.json';
 
-export function CrewMemberCard({ member, managerNames, canManage, onAction }: CrewMemberCardProps) {
+export function CrewMemberCard({ member, managerNames, backHref, canManage, onAction }: CrewMemberCardProps) {
   const name = getFullName(member);
-  const profileHref = getMemberProfileHref(member.id);
+  const profileHref = getMemberProfileHref(member.id, backHref);
 
   return (
     <li
@@ -40,16 +41,17 @@ export function CrewMemberCard({ member, managerNames, canManage, onAction }: Cr
         </span>
       </Link>
 
-      <div className='col-span-2 row-start-2 flex min-w-0 flex-col gap-0.5 border-t pt-3 text-sm lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:border-t-0 lg:pt-0'>
-        <span className={cn('break-words lg:truncate', member.projects.length === 0 && 'text-muted-foreground')}>
-          {member.projects.length > 0 ? member.projects.join(', ') : content.people.noProjects}
-        </span>
-        <span className='text-muted-foreground text-xs break-words lg:truncate'>
+      <div className='col-span-2 row-start-2 flex min-w-0 flex-col gap-0.5 overflow-hidden border-t pt-3 text-sm lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:border-t-0 lg:pt-0'>
+        <ActiveProjectsLine projects={member.projects} />
+        <span
+          className='text-muted-foreground truncate text-xs'
+          title={managerNames.length > 0 ? managerNames.join(', ') : content.people.noManager}
+        >
           {content.people.managerLabel}: {managerNames.length > 0 ? managerNames.join(', ') : content.people.noManager}
         </span>
       </div>
 
-      <div className='col-span-2 row-start-3 flex items-center justify-between gap-2 lg:col-span-1 lg:col-start-3 lg:row-start-1'>
+      <div className='col-span-2 row-start-3 flex shrink-0 items-center justify-between gap-2 lg:col-span-1 lg:col-start-3 lg:row-start-1'>
         <MemberStatusBadge status={member.status} />
         <Button
           variant='outline'
@@ -67,6 +69,50 @@ export function CrewMemberCard({ member, managerNames, canManage, onAction }: Cr
         </div>
       ) : null}
     </li>
+  );
+}
+
+function ActiveProjectsLine({ projects }: ActiveProjectsLineProps) {
+  if (projects.length === 0) {
+    return <span className='text-muted-foreground truncate'>{content.people.noProjects}</span>;
+  }
+
+  const { visible, hiddenCount } = getVisibleProjectSummary(projects);
+  const visibleText = visible.join(', ');
+
+  return (
+    <div className='flex min-w-0 items-center gap-1.5'>
+      <span className='min-w-0 truncate' title={visibleText}>
+        {visibleText}
+      </span>
+      {hiddenCount > 0 ? (
+        <Popover>
+          <PopoverTrigger
+            render={
+              <button
+                type='button'
+                aria-label={formatText(content.people.moreProjectsLabel, { count: hiddenCount, total: projects.length })}
+                className='bg-muted/70 text-foreground hover:bg-muted focus-visible:ring-ring/50 shrink-0 cursor-pointer rounded-full border px-2 py-0.5 text-xs font-medium tabular-nums transition-colors outline-none focus-visible:ring-3'
+              />
+            }
+          >
+            {formatText(content.people.moreProjects, { count: hiddenCount })}
+          </PopoverTrigger>
+          <PopoverContent align='start' className='w-64 p-3'>
+            <PopoverHeader>
+              <PopoverTitle>{formatText(content.people.allProjectsTitle, { count: projects.length })}</PopoverTitle>
+            </PopoverHeader>
+            <ul className='flex max-h-56 flex-col gap-1 overflow-y-auto text-sm'>
+              {projects.map((projectName) => (
+                <li key={projectName} className='break-words'>
+                  {projectName}
+                </li>
+              ))}
+            </ul>
+          </PopoverContent>
+        </Popover>
+      ) : null}
+    </div>
   );
 }
 
@@ -113,8 +159,13 @@ export type MemberActionHandler = (type: MemberActionType, member: CrewMember) =
 interface CrewMemberCardProps {
   member: CrewMember;
   managerNames: string[];
+  backHref?: string;
   canManage: boolean;
   onAction: MemberActionHandler;
+}
+
+interface ActiveProjectsLineProps {
+  projects: string[];
 }
 
 interface MemberActionsMenuProps {

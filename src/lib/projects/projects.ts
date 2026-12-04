@@ -123,18 +123,22 @@ export function getProjectChanges(values: ProjectUpdateValues, editableFields: P
   return changes;
 }
 
-export function buildProjectHref(projectId?: string, view?: ProjectView): string {
-  if (!projectId) {
-    return ROUTES.PROJECTS;
+export function buildProjectHref(projectId?: string, view?: ProjectView, filters?: ProjectFilters): string {
+  const params = new URLSearchParams();
+
+  if (projectId) {
+    params.set(PROJECT_PARAM, projectId);
+
+    if (view === 'edit') {
+      params.set(VIEW_PARAM, 'edit');
+    }
   }
 
-  const params = new URLSearchParams({ [PROJECT_PARAM]: projectId });
+  appendProjectFilterParams(params, filters);
 
-  if (view === 'edit') {
-    params.set(VIEW_PARAM, 'edit');
-  }
+  const search = params.toString();
 
-  return `${ROUTES.PROJECTS}?${params.toString()}`;
+  return search ? `${ROUTES.PROJECTS}?${search}` : ROUTES.PROJECTS;
 }
 
 export function parseProjectParams(searchParams: Pick<URLSearchParams, 'get'>): ProjectParams {
@@ -142,6 +146,38 @@ export function parseProjectParams(searchParams: Pick<URLSearchParams, 'get'>): 
     projectId: searchParams.get(PROJECT_PARAM),
     view: searchParams.get(VIEW_PARAM) === 'edit' ? 'edit' : 'details'
   };
+}
+
+export function parseProjectFilters(searchParams: Pick<URLSearchParams, 'get'>): ProjectFilters {
+  const rawStatus = searchParams.get(STATUS_PARAM);
+
+  return {
+    query: searchParams.get(QUERY_PARAM) ?? '',
+    status: isProjectStatusFilter(rawStatus) ? rawStatus : DEFAULT_PROJECT_FILTERS.status,
+    managerId: searchParams.get(MANAGER_PARAM) || ALL_FILTER
+  };
+}
+
+function appendProjectFilterParams(params: URLSearchParams, filters?: ProjectFilters) {
+  if (!filters) {
+    return;
+  }
+
+  if (filters.query.trim()) {
+    params.set(QUERY_PARAM, filters.query);
+  }
+
+  if (filters.status !== DEFAULT_PROJECT_FILTERS.status) {
+    params.set(STATUS_PARAM, filters.status);
+  }
+
+  if (filters.managerId && filters.managerId !== ALL_FILTER) {
+    params.set(MANAGER_PARAM, filters.managerId);
+  }
+}
+
+function isProjectStatusFilter(value: string | null): value is ProjectStatusFilter {
+  return value === 'active' || value === 'archived' || value === ALL_FILTER;
 }
 
 // Paragraphs are separated by blank lines; lines starting with "-", "*" or "1." form lists
@@ -229,6 +265,9 @@ export function containsSecret(text: string): boolean {
 
 const PROJECT_PARAM = 'project';
 const VIEW_PARAM = 'view';
+const QUERY_PARAM = 'q';
+const STATUS_PARAM = 'status';
+const MANAGER_PARAM = 'manager';
 
 const BULLET_PATTERN = /^[-*•]\s+(.+)$/;
 const NUMBERED_PATTERN = /^\d+[.)]\s+(.+)$/;

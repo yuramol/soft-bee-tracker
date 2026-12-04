@@ -21,6 +21,7 @@ import {
   hasSecretUrlParams,
   isProjectNameTaken,
   parseDescription,
+  parseProjectFilters,
   parseProjectParams,
   summarizeProjectTime,
   type ProjectFilters,
@@ -331,6 +332,26 @@ describe('project params', () => {
     expect(parseProjectParams(new URLSearchParams('project=p1&view=edit'))).toEqual({ projectId: 'p1', view: 'edit' });
     expect(parseProjectParams(new URLSearchParams('project=p1&view=other'))).toEqual({ projectId: 'p1', view: 'details' });
     expect(parseProjectParams(new URLSearchParams(''))).toEqual({ projectId: null, view: 'details' });
+  });
+
+  it('serializes and parses project list filters and omits defaults', () => {
+    expect(buildProjectHref(undefined, undefined, DEFAULT_PROJECT_FILTERS)).toBe('/projects');
+    expect(buildProjectHref(undefined, undefined, { ...DEFAULT_PROJECT_FILTERS, query: '   ' })).toBe('/projects');
+
+    const filters: ProjectFilters = { query: 'atlas', status: 'archived', managerId: 'mgr' };
+    const listHref = buildProjectHref(undefined, undefined, filters);
+    const detailsHref = buildProjectHref('p1', undefined, filters);
+
+    expect(listHref).toBe('/projects?q=atlas&status=archived&manager=mgr');
+    expect(detailsHref).toBe('/projects?project=p1&q=atlas&status=archived&manager=mgr');
+    expect(parseProjectFilters(new URLSearchParams(listHref.split('?')[1]))).toEqual(filters);
+    expect(parseProjectFilters(new URLSearchParams(detailsHref.split('?')[1]))).toEqual(filters);
+  });
+
+  it('falls back to defaults for missing or invalid project filter params', () => {
+    expect(parseProjectFilters(new URLSearchParams(''))).toEqual(DEFAULT_PROJECT_FILTERS);
+    expect(parseProjectFilters(new URLSearchParams('status=unknown'))).toEqual(DEFAULT_PROJECT_FILTERS);
+    expect(parseProjectFilters(new URLSearchParams('status=all'))).toEqual({ ...DEFAULT_PROJECT_FILTERS, status: 'all' });
   });
 });
 

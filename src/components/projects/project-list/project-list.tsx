@@ -98,12 +98,13 @@ export function ProjectList({ projects, filters, role, peopleById, createAction,
         </div>
 
         {filteredProjects.length > 0 ? (
-          <ul className='animate-in fade-in flex flex-col gap-3 duration-500'>
+          <ul className='flex flex-col gap-3'>
             {filteredProjects.map((project) => (
               <ProjectListCard
                 key={project.id}
                 project={project}
                 manager={project.managerId ? peopleById.get(project.managerId) : undefined}
+                href={buildProjectHref(project.id, undefined, filters)}
               />
             ))}
           </ul>
@@ -115,7 +116,7 @@ export function ProjectList({ projects, filters, role, peopleById, createAction,
   );
 }
 
-function ProjectListCard({ project, manager }: ProjectListCardProps) {
+function ProjectListCard({ project, manager, href }: ProjectListCardProps) {
   const summary = getDescriptionSummary(project.description);
   const memberCount = project.memberIds.length;
 
@@ -141,7 +142,7 @@ function ProjectListCard({ project, manager }: ProjectListCardProps) {
         <Button
           variant='outline'
           aria-label={formatText(content.list.openLabel, { name: project.name })}
-          render={<Link href={buildProjectHref(project.id)} />}
+          render={<Link href={href} />}
           nativeButton={false}
         >
           {content.list.open}
@@ -175,6 +176,7 @@ interface ProjectListProps {
 interface ProjectListCardProps {
   project: ProjectRecord;
   manager: ProjectPerson | undefined;
+  href: string;
 }
 
 interface ProjectListEmptyProps {
