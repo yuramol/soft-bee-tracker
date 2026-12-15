@@ -1,6 +1,20 @@
 import Big from 'big.js';
 
-import type { InvoiceLine, InvoiceSummary, Invoice, InvoiceLineRow, InvoiceRow } from './types';
+import type { ApiError } from '@/types/api-error';
+
+import type {
+  Invoice,
+  InvoiceLine,
+  InvoiceLineRow,
+  InvoicePreview,
+  InvoicePreviewLine,
+  InvoicePreviewLineRow,
+  InvoicePreviewRow,
+  InvoiceRow,
+  InvoiceSummary
+} from './types';
+
+const PREVIEW_OUTDATED_CODE = 'invoice.preview_outdated';
 
 /**
  * Round-trip a Postgres numeric value through Big to avoid any IEEE 754 drift
@@ -11,9 +25,9 @@ function toNumber(value: number | null): number {
 }
 
 export const INVOICE_COLUMNS =
-  'id, number, issue_date, project_id, project_name, client_name, period_start, period_end, issuer_id, issuer_name, issuer_email, currency, total, created_at';
+  'id, number, issue_date, project_id, project_name, client_name, period_start, period_end, issuer_id, issuer_name, issuer_email, currency, total_cents, created_at';
 
-export const INVOICE_LINE_COLUMNS = 'id, invoice_id, user_id, developer_name, minutes, hours, billing_rate, amount';
+export const INVOICE_LINE_COLUMNS = 'id, invoice_id, user_id, developer_name, minutes, hours, billing_rate_cents, amount_cents';
 
 /** Columns used when fetching a full invoice with its lines embedded. */
 export const INVOICE_WITH_LINES_COLUMNS = `${INVOICE_COLUMNS}, invoice_lines(${INVOICE_LINE_COLUMNS})`;
@@ -26,8 +40,8 @@ export function mapInvoiceLineRow(row: InvoiceLineRow): InvoiceLine {
     developerName: row.developer_name,
     minutes: row.minutes,
     hours: toNumber(row.hours),
-    billingRate: toNumber(row.billing_rate),
-    amount: toNumber(row.amount)
+    billingRateCents: row.billing_rate_cents,
+    amountCents: row.amount_cents
   };
 }
 
@@ -45,7 +59,7 @@ export function mapInvoiceRow(row: InvoiceRow): InvoiceSummary {
     issuerName: row.issuer_name,
     issuerEmail: row.issuer_email,
     currency: row.currency,
-    total: toNumber(row.total),
+    totalCents: row.total_cents,
     createdAt: row.created_at
   };
 }
@@ -59,4 +73,52 @@ export function mapInvoiceWithLines(row: InvoiceRow & { invoice_lines: InvoiceLi
     ...mapInvoiceRow(row),
     lines: row.invoice_lines.map(mapInvoiceLineRow)
   };
+}
+
+/** Version and total exist only on a ready preview; the generated types do not say so. */
+export function mapInvoicePreviewRow(row: InvoicePreviewRow): InvoicePreview {
+  const details = {
+    projectName: row.project_name,
+    clientName: row.client_name,
+    currency: row.currency,
+    lines: row.lines.map(mapInvoicePreviewLineRow)
+  };
+
+  if (row.status === 'ready') {
+    return { ...details, status: row.status, version: row.version, totalCents: row.total_cents };
+  }
+
+  return { ...details, status: row.status, version: null, totalCents: null };
+}
+
+function mapInvoicePreviewLineRow(row: InvoicePreviewLineRow): InvoicePreviewLine {
+  return {
+    userId: row.user_id,
+    developerName: row.developer_name ?? '',
+    minutes: row.minutes ?? 0,
+    billingRateCents: row.billing_rate_cents,
+    amountCents: row.amount_cents
+  };
+}
+
+/**
+ * Keeps the stable key create_invoice puts in the error hint (`invoice.preview_outdated`,
+ * `invoice.no_entries`, …) as `code`, so callers never match message text. Other hints are
+ * advice from Postgres or PostgREST, not keys.
+ */
+export function mapInvoiceErrorToApiError(error: InvoiceDatabaseError, statusCode: number): ApiError {
+  return {
+    message: error.message,
+    statusCode,
+    code: error.hint?.startsWith('invoice.') ? error.hint : undefined
+  };
+}
+
+export function isInvoicePreviewOutdatedError(error: ApiError): boolean {
+  return error.code === PREVIEW_OUTDATED_CODE;
+}
+
+interface InvoiceDatabaseError {
+  message: string;
+  hint?: string | null;
 }

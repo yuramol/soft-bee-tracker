@@ -11,15 +11,18 @@ export function getProjectsPermissions(role: UserRole): ProjectsPermissions {
 }
 
 // Admin owns the whole space; a manager manages every project they are responsible for or
-// assigned to; staff only read the projects they are assigned to
+// assigned to; staff only read the projects they are assigned to. Only an admin or the
+// responsible manager may hand a project over: that person sees its client rates and invoices
+// (the database enforces it too, in private.guard_project_transfer)
 export function getProjectAccess(project: ProjectRecord, viewer: ProjectViewer): ProjectAccess {
   const isAdmin = viewer.role === 'admin';
-  const isProjectManager = viewer.role === 'manager' && (project.managerId === viewer.id || project.memberIds.includes(viewer.id));
-  const canEdit = isAdmin || isProjectManager;
+  const isResponsible = viewer.role === 'manager' && project.managerId === viewer.id;
+  const isAssignedManager = viewer.role === 'manager' && project.memberIds.includes(viewer.id);
+  const canEdit = isAdmin || isResponsible || isAssignedManager;
 
   return {
     canEdit,
-    editableFields: canEdit ? PROJECT_FIELDS : [],
+    editableFields: canEdit ? PROJECT_FIELDS.filter((field) => field !== 'managerId' || isAdmin || isResponsible) : [],
     canManageMembers: canEdit,
     canChangeStatus: canEdit,
     canViewTeamTime: canEdit

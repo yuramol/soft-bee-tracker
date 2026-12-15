@@ -6,16 +6,16 @@ import { toast } from 'sonner';
 import { createBrowserClient } from '@/lib/supabase/client';
 import type { ApiError } from '@/types/api-error';
 
-import { fetchInvoice } from './queries';
+import { isInvoicePreviewOutdatedError, mapInvoiceErrorToApiError } from './mappers';
 import { invoiceKeys } from './queries';
-import type { CreateInvoiceInput, Invoice } from './types';
+import type { CreateInvoiceInput } from './types';
 
 /**
- * Calls the `create_invoice` database function and returns the full saved invoice
- * (header + lines). Throws `ApiError` on failure, forwarding the database error
- * message so the caller sees meaningful text ("no approved time entries…", etc.).
+ * Saves the reviewed invoice and returns its id. Load it with `useInvoice`: loading it here
+ * would report a saved invoice as failed whenever only the loading failed.
+ * Throws `ApiError` with the database message and, for billing problems, a stable `code`.
  */
-export async function createInvoice(input: CreateInvoiceInput): Promise<Invoice> {
+export async function createInvoice(input: CreateInvoiceInput): Promise<string> {
   const supabase = createBrowserClient();
 
   const {
@@ -25,32 +25,43 @@ export async function createInvoice(input: CreateInvoiceInput): Promise<Invoice>
   } = await supabase.rpc('create_invoice', {
     target_project_id: input.projectId,
     period_start: input.periodStart,
-    period_end: input.periodEnd
+    period_end: input.periodEnd,
+    preview_version: input.previewVersion
   });
 
   if (error) {
-    throw { message: error.message, statusCode: status } satisfies ApiError;
+    throw mapInvoiceErrorToApiError(error, status);
   }
 
   if (!invoiceId) {
     throw { message: 'Invoice creation returned no ID.', statusCode: 500 } satisfies ApiError;
   }
 
-  return fetchInvoice(invoiceId);
+  return invoiceId;
 }
 
-export function useCreateInvoice(options?: { onSuccess?: (invoice: Invoice) => void }) {
+export function useCreateInvoice(options?: { onSuccess?: (invoiceId: string) => void }) {
   const queryClient = useQueryClient();
 
-  return useMutation({
+  return useMutation<string, ApiError, CreateInvoiceInput>({
     mutationFn: createInvoice,
-    onSuccess: (invoice) => {
-      void queryClient.invalidateQueries({ queryKey: invoiceKeys.byProject(invoice.projectId) });
-      void queryClient.invalidateQueries({ queryKey: invoiceKeys.details() });
-      options?.onSuccess?.(invoice);
+    onSuccess: (invoiceId) => {
+      options?.onSuccess?.(invoiceId);
     },
-    onError: (error: ApiError) => {
+    onError: (error) => {
+      // nothing is wrong with the request: the numbers changed and need another look
+      if (isInvoicePreviewOutdatedError(error)) {
+        toast.warning(error.message);
+        return;
+      }
+
       toast.error(error.message);
+    },
+    // refetch either way. a refusal means the open preview shows old numbers, and after a lost
+    // connection only the server knows whether the invoice was saved. creation is never retried
+    // here: the user has to confirm the new preview
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: invoiceKeys.all });
     }
   });
 }

@@ -25,14 +25,14 @@ export type Database = {
           Tables: {
             "invoice_lines": {
                   Row: {
-                    "amount": number,"billing_rate": number,"developer_name": string,"hours": number,"id": string,"invoice_id": string,"minutes": number,"user_id": string | null
+                    "amount_cents": number,"billing_rate_cents": number,"developer_name": string,"hours": number,"id": string,"invoice_id": string,"minutes": number,"user_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "amount": number,"billing_rate": number,"developer_name": string,"hours": number,"id"?: string,"invoice_id": string,"minutes": number,"user_id"?: string | null
+                    "amount_cents": number,"billing_rate_cents": number,"developer_name": string,"hours": number,"id"?: string,"invoice_id": string,"minutes": number,"user_id"?: string | null
                   }
                   Update: {
-                    "amount"?: number,"billing_rate"?: number,"developer_name"?: string,"hours"?: number,"id"?: string,"invoice_id"?: string,"minutes"?: number,"user_id"?: string | null
+                    "amount_cents"?: number,"billing_rate_cents"?: number,"developer_name"?: string,"hours"?: number,"id"?: string,"invoice_id"?: string,"minutes"?: number,"user_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -51,14 +51,14 @@ isOneToOne: false
                   ]
                 },"invoices": {
                   Row: {
-                    "client_name": string,"created_at": string,"currency": string,"id": string,"issue_date": string,"issuer_email": string,"issuer_id": string | null,"issuer_name": string,"number": string,"period_end": string,"period_start": string,"project_id": string,"project_name": string,"total": number
+                    "client_name": string,"created_at": string,"currency": string,"id": string,"issue_date": string,"issuer_email": string,"issuer_id": string | null,"issuer_name": string,"number": string,"period_end": string,"period_start": string,"project_id": string,"project_name": string,"total_cents": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "client_name": string,"created_at"?: string,"currency"?: string,"id"?: string,"issue_date": string,"issuer_email": string,"issuer_id"?: string | null,"issuer_name": string,"number": string,"period_end": string,"period_start": string,"project_id": string,"project_name": string,"total": number
+                    "client_name": string,"created_at"?: string,"currency"?: string,"id"?: string,"issue_date": string,"issuer_email": string,"issuer_id"?: string | null,"issuer_name": string,"number": string,"period_end": string,"period_start": string,"project_id": string,"project_name": string,"total_cents": number
                   }
                   Update: {
-                    "client_name"?: string,"created_at"?: string,"currency"?: string,"id"?: string,"issue_date"?: string,"issuer_email"?: string,"issuer_id"?: string | null,"issuer_name"?: string,"number"?: string,"period_end"?: string,"period_start"?: string,"project_id"?: string,"project_name"?: string,"total"?: number
+                    "client_name"?: string,"created_at"?: string,"currency"?: string,"id"?: string,"issue_date"?: string,"issuer_email"?: string,"issuer_id"?: string | null,"issuer_name"?: string,"number"?: string,"period_end"?: string,"period_start"?: string,"project_id"?: string,"project_name"?: string,"total_cents"?: number
                   }
                   Relationships: [
                     {
@@ -149,22 +149,28 @@ isOneToOne: false
                   ]
                 },"project_rates": {
                   Row: {
-                    "created_at": string,"project_id": string,"rate": number | null,"updated_at": string,"user_id": string
+                    "created_at": string,"project_id": string,"rate": number | null,"rate_cents": number | null,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"project_id": string,"rate"?: number | null,"updated_at"?: string,"user_id": string
+                    "created_at"?: string,"project_id": string,"rate"?: number | null,"rate_cents"?: never,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "created_at"?: string,"project_id"?: string,"rate"?: number | null,"updated_at"?: string,"user_id"?: string
+                    "created_at"?: string,"project_id"?: string,"rate"?: number | null,"rate_cents"?: never,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
-      foreignKeyName: "project_rates_member_fkey"
-      columns: ["project_id","user_id"]
-isOneToOne: true
-      referencedRelation: "project_members"
-      referencedColumns: ["project_id","user_id"]
+      foreignKeyName: "project_rates_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "project_rates_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "users"
+      referencedColumns: ["id"]
     }
                   ]
                 },"projects": {
@@ -292,7 +298,7 @@ isOneToOne: true
           }
           Functions: {
             "create_invoice":
-{ Args: { "period_end": string,"period_start": string,"target_project_id": string }; Returns: string
+{ Args: { "period_end": string,"period_start": string,"preview_version": string,"target_project_id": string }; Returns: string
                            },
 "create_project":
 { Args: { "manager_ids"?: (string)[],"project_client"?: string,"project_name": string,"project_note"?: string,"responsible_id": string }; Returns: string
@@ -306,13 +312,20 @@ isOneToOne: true
 { Args: { "from_date": string,"to_date": string }; Returns: {
               "minutes": number,"project_id": string,"user_id": string
             }[]
+                           },
+"preview_invoice":
+{ Args: { "period_end": string,"period_start": string,"target_project_id": string }; Returns: {
+              "client_name": string,"currency": string,"lines": (Database["public"]['CompositeTypes']["invoice_preview_line"])[],"project_name": string,"status": Database["public"]['Enums']["invoice_preview_status"],"total_cents": number,"version": string
+            }[]
                            }
           }
           Enums: {
-            "leave_status": "pending"|"approved"|"rejected"|"cancelled","leave_type": "vacation"|"sick_leave","project_status": "active"|"archived","project_type": "fixed_price"|"non_profit"|"time_material","tracker_live_status": "finish"|"pause"|"start","tracker_review_action": "approved"|"rejected"|"undone","tracker_status": "approved"|"new"|"rejected","user_role": "worker"|"manager"|"admin"
+            "invoice_preview_status": "ready"|"no_entries"|"missing_rate"|"missing_client","leave_status": "pending"|"approved"|"rejected"|"cancelled","leave_type": "vacation"|"sick_leave","project_status": "active"|"archived","project_type": "fixed_price"|"non_profit"|"time_material","tracker_live_status": "finish"|"pause"|"start","tracker_review_action": "approved"|"rejected"|"undone","tracker_status": "approved"|"new"|"rejected","user_role": "worker"|"manager"|"admin"
           }
           CompositeTypes: {
-            [_ in never]: never
+            "invoice_preview_line": {
+                        "user_id": string | null,"developer_name": string | null,"minutes": number | null,"billing_rate_cents": number | null,"amount_cents": number | null
+                      }
           }
         }
 }
@@ -429,7 +442,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "leave_status": ["pending", "approved", "rejected", "cancelled"],"leave_type": ["vacation", "sick_leave"],"project_status": ["active", "archived"],"project_type": ["fixed_price", "non_profit", "time_material"],"tracker_live_status": ["finish", "pause", "start"],"tracker_review_action": ["approved", "rejected", "undone"],"tracker_status": ["approved", "new", "rejected"],"user_role": ["worker", "manager", "admin"]
+            "invoice_preview_status": ["ready", "no_entries", "missing_rate", "missing_client"],"leave_status": ["pending", "approved", "rejected", "cancelled"],"leave_type": ["vacation", "sick_leave"],"project_status": ["active", "archived"],"project_type": ["fixed_price", "non_profit", "time_material"],"tracker_live_status": ["finish", "pause", "start"],"tracker_review_action": ["approved", "rejected", "undone"],"tracker_status": ["approved", "new", "rejected"],"user_role": ["worker", "manager", "admin"]
           }
         }
 } as const

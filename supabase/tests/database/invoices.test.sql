@@ -1,6 +1,6 @@
 begin;
 
-select plan(56);
+select plan(88);
 
 -- returns the hint of the error a statement raises (null when it succeeds).
 create function pg_temp.error_hint(statement text)
@@ -16,6 +16,14 @@ exception when others then
   get stacked diagnostics error_hint = pg_exception_hint;
   return error_hint;
 end;
+$fn$;
+
+-- the version of a fresh preview, as the app passes it to create_invoice
+create function pg_temp.preview_version(target_project_id uuid, period_start date, period_end date)
+returns text
+language sql
+as $fn$
+  select version from public.preview_invoice($1, $2, $3);
 $fn$;
 
 select is(private.person_display_name(' Ada ', ' Lovelace ', 'ada@softbee.dev'), 'Ada Lovelace', 'both name parts are trimmed and joined');
@@ -72,7 +80,7 @@ insert into public.trackers (id, date, duration_minutes, status, project_id, use
 values
   -- worker a03: 90 minutes (1.5 h) at 100.00 → line = 150.00
   ('00000000-0000-0000-0000-00000000e001', '2001-01-10', 90, 'approved', '00000000-0000-0000-0000-00000000d001', '00000000-0000-0000-0000-000000000a03'),
-  -- worker-two: 40 minutes (two 20-min entries) at 80.00 → grouped line = 0.67 (40 × 80 / 60, rounded)
+  -- worker-two: 40 minutes (two 20-min entries) at 80.00 → grouped line = 53.33 (40 × 80 / 60, rounded)
   ('00000000-0000-0000-0000-00000000e002', '2001-01-11', 20, 'approved', '00000000-0000-0000-0000-00000000d001', '00000000-0000-0000-0000-00000000c001'),
   ('00000000-0000-0000-0000-00000000e003', '2001-01-12', 20, 'approved', '00000000-0000-0000-0000-00000000d001', '00000000-0000-0000-0000-00000000c001'),
   -- should be excluded: new, rejected, out of period, zero minutes, still live
@@ -100,7 +108,8 @@ create temp table created_invoice on commit drop as
 select public.create_invoice(
   '00000000-0000-0000-0000-00000000d001',
   '2001-01-01',
-  '2001-01-31'
+  '2001-01-31',
+  pg_temp.preview_version('00000000-0000-0000-0000-00000000d001', '2001-01-01', '2001-01-31')
 ) as id;
 
 grant select on created_invoice to authenticated;
@@ -154,10 +163,10 @@ select ok(
 
 -- worker a03: 90 min × 100.00 / 60 = 150.00
 select is(
-  (select amount from public.invoice_lines
+  (select amount_cents from public.invoice_lines
    where invoice_id = (select id from created_invoice)
      and user_id = '00000000-0000-0000-0000-000000000a03'),
-  150.00,
+  15000::bigint,
   '90 min at 100.00/h = 150.00 (1.5 h, fractional, no premature rounding)'
 );
 
@@ -171,10 +180,10 @@ select is(
 
 -- worker-two: 40 min × 80.00 / 60 = 53.33 (rounded half-away-from-zero)
 select is(
-  (select amount from public.invoice_lines
+  (select amount_cents from public.invoice_lines
    where invoice_id = (select id from created_invoice)
      and user_id = '00000000-0000-0000-0000-00000000c001'),
-  53.33,
+  5333::bigint,
   '40 min at 80.00/h = 53.33 (two entries summed before rounding)'
 );
 
@@ -188,8 +197,8 @@ select is(
 
 -- invoice total = sum of rounded line amounts
 select is(
-  (select total from public.invoices where id = (select id from created_invoice)),
-  203.33,
+  (select total_cents from public.invoices where id = (select id from created_invoice)),
+  20333::bigint,
   'total = 150.00 + 53.33 = 203.33'
 );
 
@@ -288,16 +297,16 @@ select set_config('request.jwt.claims',
   true);
 
 select is(
-  (select amount from public.invoice_lines
+  (select amount_cents from public.invoice_lines
    where invoice_id = (select id from created_invoice)
      and user_id = '00000000-0000-0000-0000-000000000a03'),
-  150.00,
+  15000::bigint,
   'line amount is unchanged after tracker minutes were modified'
 );
 
 select is(
-  (select total from public.invoices where id = (select id from created_invoice)),
-  203.33,
+  (select total_cents from public.invoices where id = (select id from created_invoice)),
+  20333::bigint,
   'invoice total is unchanged after billing rate was modified'
 );
 
@@ -308,11 +317,12 @@ select throws_ok(
   $$select public.create_invoice(
       '00000000-0000-0000-0000-00000000d001',
       '2001-01-01',
-      '2001-01-31'
+      '2001-01-31',
+      'any version'
     )$$,
-  'P0002',
+  '23514',
   null,
-  'second create for the same period raises no_data_found (all entries already billed)'
+  'second create for the same period is refused (all entries already billed)'
 );
 
 -- ===========================
@@ -340,11 +350,12 @@ select throws_ok(
   $$select public.create_invoice(
       '00000000-0000-0000-0000-00000000d002',
       '2001-01-01',
-      '2001-01-31'
+      '2001-01-31',
+      'any version'
     )$$,
-  'P0002',
+  '23514',
   null,
-  'no approved entries raises no_data_found'
+  'a period with no approved entries is refused'
 );
 
 reset role;
@@ -374,7 +385,8 @@ select throws_like(
   $$select public.create_invoice(
       '00000000-0000-0000-0000-00000000d003',
       '2001-01-01',
-      '2001-01-31'
+      '2001-01-31',
+      'any version'
     )$$,
   '%a client billing rate is missing for%',
   'zero billing rate raises a descriptive error including the developer name'
@@ -403,7 +415,8 @@ select throws_like(
   $$select public.create_invoice(
       '00000000-0000-0000-0000-00000000d005',
       '2001-01-01',
-      '2001-01-31'
+      '2001-01-31',
+      'any version'
     )$$,
   '%a client billing rate is missing for: Wim Workerman%',
   'a null client rate is missing, and the error names the developer'
@@ -414,7 +427,8 @@ select throws_ok(
   $$select public.create_invoice(
       '00000000-0000-0000-0000-00000000d001',
       '2001-02-01',
-      '2001-01-01'
+      '2001-01-01',
+      'any version'
     )$$,
   '23514',
   null,
@@ -434,7 +448,8 @@ select throws_ok(
   $$select public.create_invoice(
       '00000000-0000-0000-0000-00000000d001',
       '2001-06-01',
-      '2001-06-30'
+      '2001-06-30',
+      'any version'
     )$$,
   '42501',
   null,
@@ -450,7 +465,8 @@ select throws_ok(
   $$select public.create_invoice(
       '00000000-0000-0000-0000-00000000d001',
       '2001-06-01',
-      '2001-06-30'
+      '2001-06-30',
+      'any version'
     )$$,
   '42501',
   null,
@@ -518,12 +534,13 @@ select lives_ok(
   $$select public.create_invoice(
       '00000000-0000-0000-0000-00000000d001',
       '2001-03-01',
-      '2001-03-31'
+      '2001-03-31',
+      pg_temp.preview_version('00000000-0000-0000-0000-00000000d001', '2001-03-01', '2001-03-31')
     )$$,
   'an admin can create an invoice for any project'
 );
 
--- a manager assigned to the project, but not its responsible person, may invoice it
+-- a manager assigned to the project, but not its responsible person, has no invoice access
 reset role;
 -- reset role keeps request.jwt.claims, and auth.uid() reads that claim
 select set_config('request.jwt.claims', '{}', true);
@@ -539,25 +556,81 @@ select set_config('request.jwt.claims',
   '{"sub":"00000000-0000-0000-0000-00000000c003","role":"authenticated","user_role":"manager"}',
   true);
 
-create temp table assigned_invoice on commit drop as
-select public.create_invoice(
-  '00000000-0000-0000-0000-00000000d001',
-  '2001-05-01',
-  '2001-05-31'
-) as id;
-
-grant select on assigned_invoice to authenticated;
-
-select isnt(
-  (select id from assigned_invoice),
+select throws_ok(
+  $$select public.create_invoice(
+      '00000000-0000-0000-0000-00000000d001',
+      '2001-05-01',
+      '2001-05-31',
+      'any version'
+    )$$,
+  '42501',
   null,
-  'a manager assigned to the project can create an invoice'
+  'a manager who is only assigned to the project cannot create an invoice'
 );
 
-select isnt(
-  (select id from public.invoices where id = (select id from assigned_invoice)),
+select is(
+  (select count(*)::int from public.invoices where project_id = '00000000-0000-0000-0000-00000000d001'),
+  0,
+  'a manager who is only assigned to the project cannot see its invoices'
+);
+
+select is(
+  (select count(*)::int from public.invoice_lines where invoice_id = (select id from created_invoice)),
+  0,
+  'a manager who is only assigned to the project cannot see invoice lines, which show client rates'
+);
+
+-- the role claim decides, not only projects.manager_id
+select set_config('request.jwt.claims',
+  '{"sub":"00000000-0000-0000-0000-00000000c002","role":"authenticated","user_role":"worker"}',
+  true);
+
+select throws_ok(
+  $$select public.create_invoice(
+      '00000000-0000-0000-0000-00000000d001',
+      '2001-05-01',
+      '2001-05-31',
+      'any version'
+    )$$,
+  '42501',
   null,
-  'a manager assigned to the project can read that invoice'
+  'a responsible person who is no longer a manager cannot create an invoice'
+);
+
+-- a blocked account keeps a valid token until it expires
+reset role;
+update public.user_access set is_blocked = true
+where user_id = '00000000-0000-0000-0000-00000000c002';
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub":"00000000-0000-0000-0000-00000000c002","role":"authenticated","user_role":"manager"}',
+  true);
+
+select throws_like(
+  $$select public.create_invoice(
+      '00000000-0000-0000-0000-00000000d001',
+      '2001-05-01',
+      '2001-05-31',
+      'any version'
+    )$$,
+  '%this account cannot create invoices%',
+  'a blocked responsible manager cannot create an invoice'
+);
+
+reset role;
+update public.user_access set is_blocked = false
+where user_id = '00000000-0000-0000-0000-00000000c002';
+set local role authenticated;
+
+-- the same call works once unblocked, so only the block refused it
+select lives_ok(
+  $$select public.create_invoice(
+      '00000000-0000-0000-0000-00000000d001',
+      '2001-05-01',
+      '2001-05-31',
+      pg_temp.preview_version('00000000-0000-0000-0000-00000000d001', '2001-05-01', '2001-05-31')
+    )$$,
+  'the responsible manager can create it once unblocked'
 );
 
 -- ===========================
@@ -616,7 +689,7 @@ select set_config('request.jwt.claims',
 
 select throws_ok(
   $$insert into public.invoices (number, issue_date, project_id, project_name, client_name,
-      period_start, period_end, issuer_id, issuer_name, issuer_email, currency, total)
+      period_start, period_end, issuer_id, issuer_name, issuer_email, currency, total_cents)
     values ('INV-DIRECT', '2001-01-01', '00000000-0000-0000-0000-00000000d001',
       'x', 'y', '2001-01-01', '2001-01-31', '00000000-0000-0000-0000-00000000c002',
       'x', 'x@x.com', 'USD', 0)$$,
@@ -633,7 +706,7 @@ reset role;
 select set_config('request.jwt.claims', '{}', true);
 
 select ok(
-  not has_function_privilege('anon', 'public.create_invoice(uuid, date, date)', 'execute'),
+  not has_function_privilege('anon', 'public.create_invoice(uuid, date, date, text)', 'execute'),
   'anon cannot call create_invoice'
 );
 
@@ -665,18 +738,325 @@ select set_config('request.jwt.claims',
   true);
 
 create temp table tiny_inv on commit drop as
-select public.create_invoice('00000000-0000-0000-0000-00000000d004', '2001-04-01', '2001-04-30') as id;
+select public.create_invoice(
+  '00000000-0000-0000-0000-00000000d004',
+  '2001-04-01',
+  '2001-04-30',
+  pg_temp.preview_version('00000000-0000-0000-0000-00000000d004', '2001-04-01', '2001-04-30')
+) as id;
 
 grant select on tiny_inv to authenticated;
 
 select is(
-  (select amount from public.invoice_lines where invoice_id = (select id from tiny_inv)),
-  0.01,
+  (select amount_cents from public.invoice_lines where invoice_id = (select id from tiny_inv)),
+  1::bigint,
   '30 min at 0.01/h rounds to 0.01 (not 0.00)'
 );
 
 -- ===========================
--- 13. Concurrent calls bill the same entries once
+-- 13. Preview: the same calculation, reviewed before creating
+-- ===========================
+reset role;
+-- reset role keeps request.jwt.claims, and auth.uid() reads that claim
+select set_config('request.jwt.claims', '{}', true);
+
+insert into public.projects (id, name, client, type, manager_id)
+values
+  ('00000000-0000-0000-0000-00000000d020', 'Preview Project', 'Preview Corp', 'time_material', '00000000-0000-0000-0000-00000000c002'),
+  ('00000000-0000-0000-0000-00000000d021', 'Blank Client Project', '  ', 'time_material', '00000000-0000-0000-0000-00000000c002');
+
+insert into public.project_members (project_id, user_id)
+values
+  ('00000000-0000-0000-0000-00000000d020', '00000000-0000-0000-0000-000000000a03'),
+  ('00000000-0000-0000-0000-00000000d020', '00000000-0000-0000-0000-00000000c001'),
+  ('00000000-0000-0000-0000-00000000d021', '00000000-0000-0000-0000-000000000a03');
+
+update public.project_rates set rate = 62.50
+where project_id in ('00000000-0000-0000-0000-00000000d020', '00000000-0000-0000-0000-00000000d021')
+  and user_id = '00000000-0000-0000-0000-000000000a03';
+
+update public.project_rates set rate = 10.99
+where project_id = '00000000-0000-0000-0000-00000000d020'
+  and user_id = '00000000-0000-0000-0000-00000000c001';
+
+-- the third rate belongs to the responsible manager, who is always a member
+select is(
+  (select array_agg(rate_cents order by rate_cents) from public.project_rates
+   where project_id = '00000000-0000-0000-0000-00000000d020'),
+  array[1099, 6250, null]::bigint[],
+  'rate_cents is filled from the dollar rate, and stays null until a rate is set'
+);
+
+insert into public.trackers (id, date, duration_minutes, status, project_id, user_id)
+values
+  -- wim: 50 min × 62.50 / 60 = 52.083 → 52.08
+  ('00000000-0000-0000-0000-00000000e020', '2001-08-31', 50, 'approved', '00000000-0000-0000-0000-00000000d020', '00000000-0000-0000-0000-000000000a03'),
+  -- worker-two: 100 min × 10.99 / 60 = 18.317 → 18.32
+  ('00000000-0000-0000-0000-00000000e021', '2001-08-01', 100, 'approved', '00000000-0000-0000-0000-00000000d020', '00000000-0000-0000-0000-00000000c001'),
+  ('00000000-0000-0000-0000-00000000e022', '2001-08-10', 15, 'new', '00000000-0000-0000-0000-00000000d020', '00000000-0000-0000-0000-000000000a03'),
+  ('00000000-0000-0000-0000-00000000e023', '2001-08-10', 60, 'approved', '00000000-0000-0000-0000-00000000d021', '00000000-0000-0000-0000-000000000a03');
+
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub":"00000000-0000-0000-0000-00000000c002","role":"authenticated","user_role":"manager"}',
+  true);
+
+create temp table first_preview on commit drop as
+select * from public.preview_invoice('00000000-0000-0000-0000-00000000d020', '2001-08-01', '2001-08-31');
+
+select results_eq(
+  $$select status::text, project_name, client_name, currency, total_cents from first_preview$$,
+  $$values ('ready', 'Preview Project', 'Preview Corp', 'USD', 7040::bigint)$$,
+  'a ready preview shows the project, client, currency and total'
+);
+
+select is(
+  (select lines from first_preview),
+  array[
+    row('00000000-0000-0000-0000-000000000a03', 'Wim Workerman', 50, 6250, 5208),
+    row('00000000-0000-0000-0000-00000000c001', 'worker2@invoice.test', 100, 1099, 1832)
+  ]::public.invoice_preview_line[],
+  'preview lines show minutes, rate and amount rounded to whole cents'
+);
+
+select is(
+  (select version from public.preview_invoice('00000000-0000-0000-0000-00000000d020', '2001-08-01', '2001-08-31')),
+  (select version from first_preview),
+  'the version stays the same while nothing changes'
+);
+
+-- anything that changes the invoice makes the reviewed preview outdated
+prepare create_from_first_preview as
+select public.create_invoice(
+  '00000000-0000-0000-0000-00000000d020',
+  '2001-08-01',
+  '2001-08-31',
+  (select version from first_preview)
+);
+
+reset role;
+update public.project_rates set rate = 63
+where project_id = '00000000-0000-0000-0000-00000000d020'
+  and user_id = '00000000-0000-0000-0000-000000000a03';
+set local role authenticated;
+
+select is(
+  pg_temp.error_hint('execute create_from_first_preview'),
+  'invoice.preview_outdated',
+  'a rate changed after the preview refuses the invoice'
+);
+
+reset role;
+-- reset role keeps request.jwt.claims, and auth.uid() reads that claim
+select set_config('request.jwt.claims', '{}', true);
+
+update public.project_rates set rate = 62.50
+where project_id = '00000000-0000-0000-0000-00000000d020'
+  and user_id = '00000000-0000-0000-0000-000000000a03';
+
+update public.trackers set status = 'approved'
+where id = '00000000-0000-0000-0000-00000000e022';
+
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub":"00000000-0000-0000-0000-00000000c002","role":"authenticated","user_role":"manager"}',
+  true);
+
+select is(
+  pg_temp.error_hint('execute create_from_first_preview'),
+  'invoice.preview_outdated',
+  'an entry approved after the preview refuses the invoice'
+);
+
+select is(
+  pg_temp.error_hint($$select public.create_invoice('00000000-0000-0000-0000-00000000d020', '2001-08-01', '2001-08-31', null)$$),
+  'invoice.preview_outdated',
+  'an invoice cannot be created without a preview'
+);
+
+select results_eq(
+  $$select
+      (select count(*)::int from public.invoices where project_id = '00000000-0000-0000-0000-00000000d020'),
+      (select count(*)::int from public.trackers where project_id = '00000000-0000-0000-0000-00000000d020' and invoice_id is not null)$$,
+  $$values (0, 0)$$,
+  'a refused invoice saves nothing and links no entries'
+);
+
+-- a person who left the project is still billed for their approved hours
+delete from public.project_members
+where project_id = '00000000-0000-0000-0000-00000000d020'
+  and user_id = '00000000-0000-0000-0000-000000000a03';
+
+create temp table second_preview on commit drop as
+select * from public.preview_invoice('00000000-0000-0000-0000-00000000d020', '2001-08-01', '2001-08-31');
+
+create temp table previewed_invoice on commit drop as
+select public.create_invoice(
+  '00000000-0000-0000-0000-00000000d020',
+  '2001-08-01',
+  '2001-08-31',
+  (select version from second_preview)
+) as id;
+
+select is(
+  (select array_agg(
+     row(user_id, developer_name, minutes, billing_rate_cents, amount_cents)::public.invoice_preview_line
+     order by developer_name
+   )
+   from public.invoice_lines where invoice_id = (select id from previewed_invoice)),
+  (select lines from second_preview),
+  'the invoice has exactly the lines of its preview, including a person who left the project'
+);
+
+-- wim: 65 min × 62.50 / 60 = 67.708 → 67.71, plus 18.32
+select results_eq(
+  $$select total_cents, (select sum(amount_cents)::bigint from public.invoice_lines where invoice_id = i.id)
+    from public.invoices i where id = (select id from previewed_invoice)$$,
+  $$select total_cents, 8603::bigint from second_preview$$,
+  'the invoice total equals its preview and the sum of its lines'
+);
+
+select results_eq(
+  $$select status::text, version, total_cents, lines
+    from public.preview_invoice('00000000-0000-0000-0000-00000000d020', '2001-08-01', '2001-08-31')$$,
+  $$values ('no_entries', null::text, null::bigint, '{}'::public.invoice_preview_line[])$$,
+  'once everything is billed the preview has nothing left'
+);
+
+-- previews that cannot become an invoice
+select results_eq(
+  $$select status::text, version, total_cents, lines
+    from public.preview_invoice('00000000-0000-0000-0000-00000000d005', '2001-01-01', '2001-01-31')$$,
+  $$values (
+      'missing_rate', null::text, null::bigint,
+      array[row('00000000-0000-0000-0000-000000000a03', 'Wim Workerman', 60, null, null)]::public.invoice_preview_line[]
+    )$$,
+  'an unset rate leaves the line without an amount and the preview without a total'
+);
+
+select is(
+  (select status::text from public.preview_invoice('00000000-0000-0000-0000-00000000d003', '2001-01-01', '2001-01-31')),
+  'missing_rate',
+  'a zero rate counts as missing'
+);
+
+select is(
+  (select status::text from public.preview_invoice('00000000-0000-0000-0000-00000000d021', '2001-08-01', '2001-08-31')),
+  'missing_client',
+  'a blank client name is reported'
+);
+
+select is(
+  pg_temp.error_hint($$select public.create_invoice('00000000-0000-0000-0000-00000000d002', '2001-01-01', '2001-01-31', null)$$),
+  'invoice.no_entries',
+  'creating with no entries returns a stable error key'
+);
+
+select is(
+  pg_temp.error_hint($$select public.create_invoice('00000000-0000-0000-0000-00000000d005', '2001-01-01', '2001-01-31', null)$$),
+  'invoice.missing_rate',
+  'creating with a missing rate returns a stable error key'
+);
+
+select is(
+  pg_temp.error_hint($$select public.create_invoice('00000000-0000-0000-0000-00000000d021', '2001-08-01', '2001-08-31', null)$$),
+  'invoice.missing_client',
+  'creating for a project without a client name is refused'
+);
+
+select throws_ok(
+  $$select * from public.preview_invoice('00000000-0000-0000-0000-00000000d020', '2001-02-01', '2001-01-01')$$,
+  '23514',
+  null,
+  'an inverted period is refused in the preview too'
+);
+
+-- a preview shows client rates, so it has the same audience as an invoice
+select set_config('request.jwt.claims',
+  '{"sub":"00000000-0000-0000-0000-000000000a03","role":"authenticated","user_role":"worker"}',
+  true);
+
+select throws_ok(
+  $$select * from public.preview_invoice('00000000-0000-0000-0000-00000000d001', '2001-01-01', '2001-01-31')$$,
+  '42501',
+  null,
+  'a worker cannot preview an invoice'
+);
+
+select set_config('request.jwt.claims',
+  '{"sub":"00000000-0000-0000-0000-000000000a02","role":"authenticated","user_role":"manager"}',
+  true);
+
+select throws_ok(
+  $$select * from public.preview_invoice('00000000-0000-0000-0000-00000000d001', '2001-01-01', '2001-01-31')$$,
+  '42501',
+  null,
+  'a manager of other projects cannot preview an invoice'
+);
+
+select set_config('request.jwt.claims',
+  '{"sub":"00000000-0000-0000-0000-00000000c003","role":"authenticated","user_role":"manager"}',
+  true);
+
+select throws_ok(
+  $$select * from public.preview_invoice('00000000-0000-0000-0000-00000000d001', '2001-01-01', '2001-01-31')$$,
+  '42501',
+  null,
+  'a manager who is only assigned to the project cannot preview an invoice'
+);
+
+select set_config('request.jwt.claims',
+  '{"sub":"00000000-0000-0000-0000-000000000a01","role":"authenticated","user_role":"admin"}',
+  true);
+
+select lives_ok(
+  $$select * from public.preview_invoice('00000000-0000-0000-0000-00000000d001', '2001-01-01', '2001-01-31')$$,
+  'an admin can preview an invoice for any project'
+);
+
+reset role;
+update public.user_access set is_blocked = true
+where user_id = '00000000-0000-0000-0000-00000000c002';
+set local role authenticated;
+select set_config('request.jwt.claims',
+  '{"sub":"00000000-0000-0000-0000-00000000c002","role":"authenticated","user_role":"manager"}',
+  true);
+
+select throws_ok(
+  $$select * from public.preview_invoice('00000000-0000-0000-0000-00000000d001', '2001-01-01', '2001-01-31')$$,
+  '42501',
+  null,
+  'a blocked responsible manager cannot preview an invoice'
+);
+
+reset role;
+update public.user_access set is_blocked = false
+where user_id = '00000000-0000-0000-0000-00000000c002';
+
+select ok(
+  not has_function_privilege('anon', 'public.preview_invoice(uuid, date, date)', 'execute'),
+  'anon cannot call preview_invoice'
+);
+
+select ok(
+  not has_function_privilege('authenticated', 'private.build_invoice_draft(uuid, date, date, uuid[])', 'execute')
+    and not has_table_privilege('authenticated', 'private.billable_entries', 'select'),
+  'the calculation behind the preview cannot be called directly'
+);
+
+select hasnt_function(
+  'public', 'create_invoice', array['uuid', 'date', 'date'],
+  'there is no way to create an invoice without naming a preview'
+);
+
+-- ===========================
+-- 14. Invoice numbers
+-- ===========================
+select is(private.format_invoice_number('2026-12-31', 42), 'INV-2026-0042', 'short numbers are padded to four digits');
+select is(private.format_invoice_number('2027-01-01', 10000), 'INV-2027-10000', 'numbers above 9999 keep every digit');
+
+-- ===========================
+-- 15. Concurrent calls bill the same entries once
 -- ===========================
 -- create_invoice locks candidate rows with for update. the overlapping call
 -- blocks on that lock; once the first transaction commits, read committed
@@ -832,7 +1212,7 @@ begin
   perform extensions.dblink_send_query(
     'invoice_race',
     format(
-      'select public.create_invoice(%L, %L, %L)',
+      'select public.create_invoice(%1$L, %2$L, %3$L, (select version from public.preview_invoice(%1$L, %2$L, %3$L)))',
       billed_project_id, '2001-07-01', '2001-07-31'
     )
   );
@@ -862,7 +1242,7 @@ begin
     from extensions.dblink(
       'invoice_lock',
       format(
-        'select public.create_invoice(%L, %L, %L)',
+        'select public.create_invoice(%1$L, %2$L, %3$L, (select version from public.preview_invoice(%1$L, %2$L, %3$L)))',
         billed_project_id, '2001-07-01', '2001-07-31'
       )
     ) as created(id uuid);
@@ -944,7 +1324,7 @@ select isnt(
 
 select is(
   (select race_sqlstate from race_result),
-  'P0002',
+  '23514',
   'the waiting create_invoice finds the entries already billed'
 );
 

@@ -118,10 +118,13 @@ describe('getProjectAccess', () => {
     expect(getProjectAccess(project({}), manager)).toEqual(getProjectAccess(project({}), admin));
   });
 
-  it('gives every manager assigned to the project the same rights as the responsible manager', () => {
+  it('gives an assigned manager the same rights, except changing who is responsible', () => {
     const assigned = project({ memberIds: ['mgr', 'staff', 'other'] });
 
-    expect(getProjectAccess(assigned, otherManager)).toEqual(getProjectAccess(assigned, admin));
+    expect(getProjectAccess(assigned, otherManager)).toEqual({
+      ...getProjectAccess(assigned, admin),
+      editableFields: ['name', 'client', 'description', 'status', 'links']
+    });
   });
 
   it('gives assigned staff read-only access because of their role', () => {

@@ -39,6 +39,14 @@
 - Follow `.cursor/rules/supabase-db.mdc` for migrations and RLS.
 - Role checks in RLS must use JWT helpers (`private.is_manager_or_admin()`, `private.jwt_role()`), never `select … from public.users` for role.
 
+## Money (strict)
+
+- Store money as whole cents in `bigint` columns named `*_cents` ($10.99 is `1099`), never as decimal dollars or floats.
+- One exception: admins enter client rates in dollars in `project_rates.rate`, and the database fills `rate_cents` from it. Read and calculate with `rate_cents` only.
+- Calculate money only in Postgres. Never add, multiply, divide, or round amounts in JavaScript or TypeScript.
+- The app only formats stored cents for display, through one shared formatter. That formatter is the only place cents become dollars.
+- Round each line to whole cents, then sum the rounded lines, so a total always matches its lines. Calculate time-based amounts from minutes, never from rounded hours.
+
 ## Secrets and environments (strict)
 
 - Keep local secrets in `.env` (gitignored by `.env` and `.env.*`); `.example.env` lists variable names only, never values.

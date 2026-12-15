@@ -1,7 +1,7 @@
 -- seed: local development invoices
 -- closed months of approved time on website redesign and mobile app, snapshotted
 -- the same way public.create_invoice prices a line: one row per developer,
--- amount = round(minutes * rate / 60, 2). dates follow the reset day.
+-- amount_cents = round(minutes * rate_cents / 60). dates follow the reset day.
 -- the current month (04_crew.sql) stays unbilled, and one approved mobile app
 -- entry from last month is left off its invoice, so a manager can still create one.
 -- internal operations is omitted: its rate is 0, which is not billable.
@@ -113,8 +113,8 @@ select
   private.person_display_name(person.first_name, person.last_name, person.email) as developer_name,
   agg.minutes,
   round(agg.minutes::numeric / 60, 4) as hours,
-  rate.rate as billing_rate,
-  round(agg.minutes * rate.rate / 60, 2) as amount
+  rate.rate_cents as billing_rate_cents,
+  round(agg.minutes::numeric * rate.rate_cents / 60)::bigint as amount_cents
 from (
   select invoice_id, project_id, user_id, sum(minutes)::integer as minutes
   from seed_invoice_work
@@ -138,7 +138,7 @@ insert into public.invoices (
   issuer_name,
   issuer_email,
   currency,
-  total
+  total_cents
 )
 select
   header.invoice_id,
@@ -154,7 +154,7 @@ select
   issuer.email,
   'USD',
   (
-    select sum(line.amount)
+    select sum(line.amount_cents)
     from seed_invoice_lines line
     where line.invoice_id = header.invoice_id
   )
@@ -171,8 +171,8 @@ insert into public.invoice_lines (
   developer_name,
   minutes,
   hours,
-  billing_rate,
-  amount
+  billing_rate_cents,
+  amount_cents
 )
 select
   invoice_id,
@@ -180,8 +180,8 @@ select
   developer_name,
   minutes,
   hours,
-  billing_rate,
-  amount
+  billing_rate_cents,
+  amount_cents
 from seed_invoice_lines
 order by invoice_id, developer_name;
 

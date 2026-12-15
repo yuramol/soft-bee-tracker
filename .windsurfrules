@@ -113,6 +113,14 @@
 - Prefer explicit input/output types and `immutable`/`stable` when valid.
 - For updated timestamps, reuse `public.trigger_set_updated_at`; do not create duplicate updated-at trigger functions.
 
+## Money (strict)
+
+- Store money as whole cents in `bigint` columns named `*_cents` ($10.99 is `1099`), never as decimal dollars or floats.
+- One exception: admins enter client rates in dollars in `project_rates.rate`, and the database fills `rate_cents` from it. Read and calculate with `rate_cents` only.
+- Calculate money only in Postgres. Never add, multiply, divide, or round amounts in JavaScript or TypeScript.
+- The app only formats stored cents for display, through one shared formatter. That formatter is the only place cents become dollars.
+- Round each line to whole cents, then sum the rounded lines, so a total always matches its lines. Calculate time-based amounts from minutes, never from rounded hours.
+
 ## LLM type safety (project-wide)
 
 - Do not use `any` or `unknown` in project code.

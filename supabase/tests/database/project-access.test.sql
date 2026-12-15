@@ -1,6 +1,22 @@
 begin;
 
-select plan(41);
+select plan(51);
+
+-- returns the hint of the error a statement raises (null when it succeeds).
+create function pg_temp.error_hint(statement text)
+returns text
+language plpgsql
+as $fn$
+declare
+  error_hint text;
+begin
+  execute statement;
+  return null;
+exception when others then
+  get stacked diagnostics error_hint = pg_exception_hint;
+  return error_hint;
+end;
+$fn$;
 
 -- seeded: admin a01, manager a02 (responsible for the seeded projects), worker a03.
 -- two more managers are added here.
@@ -37,8 +53,8 @@ select is(
 select is(
   (select count(*)::int from public.project_rates
    where project_id = '00000000-0000-0000-0000-00000000fb01'),
-  1,
-  'a creating manager who is only a member sees only their own rate'
+  0,
+  'a creating manager who is only a member sees no client rates, not even their own'
 );
 
 -- responsible manager sees every rate on the project
@@ -75,13 +91,35 @@ select is(
   'the creating manager can still edit the project'
 );
 
+-- the app sends every editable field on save, so an unchanged manager_id must pass
+select lives_ok(
+  $$update public.projects set note = 'scope', manager_id = '00000000-0000-0000-0000-00000000f002'
+    where id = '00000000-0000-0000-0000-00000000fb01'$$,
+  'an assigned manager can save the project while the responsible person stays the same'
+);
+
+select is(
+  pg_temp.error_hint($$update public.projects set manager_id = '00000000-0000-0000-0000-000000000a02'
+    where id = '00000000-0000-0000-0000-00000000fb01'$$),
+  'project.transfer_denied',
+  'an assigned manager cannot make themselves responsible'
+);
+
+select is(
+  pg_temp.error_hint($$update public.projects set manager_id = '00000000-0000-0000-0000-00000000f003'
+    where id = '00000000-0000-0000-0000-00000000fb01'$$),
+  'project.transfer_denied',
+  'an assigned manager cannot make someone else responsible'
+);
+
 select lives_ok(
   $$insert into public.project_members (project_id, user_id)
     values ('00000000-0000-0000-0000-00000000fb01', '00000000-0000-0000-0000-000000000a03')$$,
   'the creating manager can add members'
 );
 
--- rate visibility and edits: responsible manager only (not a member-only manager)
+-- rate visibility: admins and the responsible manager. rates are set directly in the
+-- database, so nobody changes them through the api
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000f002","role":"authenticated","user_role":"manager"}', true);
 
 select is(
@@ -109,37 +147,56 @@ select throws_ok(
   'rates cannot be inserted directly'
 );
 
-update public.project_rates set rate = 55
-where project_id = '00000000-0000-0000-0000-00000000fb01'
-  and user_id = '00000000-0000-0000-0000-000000000a03';
-
-select is(
-  (select rate from public.project_rates
-   where project_id = '00000000-0000-0000-0000-00000000fb01'
-     and user_id = '00000000-0000-0000-0000-000000000a03'),
-  55.00::numeric,
-  'the responsible manager can update a member rate'
+select throws_ok(
+  $$update public.project_rates set rate = 55
+    where project_id = '00000000-0000-0000-0000-00000000fb01'
+      and user_id = '00000000-0000-0000-0000-000000000a03'$$,
+  '42501',
+  null,
+  'the responsible manager cannot change a client rate'
 );
 
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000a01","role":"authenticated","user_role":"admin"}', true);
+
+select throws_ok(
+  $$update public.project_rates set rate = 55
+    where project_id = '00000000-0000-0000-0000-00000000fb01'
+      and user_id = '00000000-0000-0000-0000-000000000a03'$$,
+  '42501',
+  null,
+  'an admin cannot change a client rate through the api'
+);
+
+-- set directly in the database, as an admin does
+reset role;
 update public.project_rates set rate = 0
 where project_id = '00000000-0000-0000-0000-00000000fb01'
   and user_id = '00000000-0000-0000-0000-000000000a03';
+set local role authenticated;
 
 select is(
   (select rate from public.project_rates
    where project_id = '00000000-0000-0000-0000-00000000fb01'
      and user_id = '00000000-0000-0000-0000-000000000a03'),
   0.00::numeric,
-  'zero is a stored rate, distinct from an unset rate'
+  'an admin sees a stored zero rate, distinct from an unset rate'
 );
 
-select throws_ok(
-  $$update public.project_rates set user_id = '00000000-0000-0000-0000-00000000f003'
-    where project_id = '00000000-0000-0000-0000-00000000fb01'
-      and user_id = '00000000-0000-0000-0000-000000000a03'$$,
-  '42501',
-  null,
-  'a rate row can only change its rate'
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000a03","role":"authenticated","user_role":"worker"}', true);
+
+select is(
+  (select count(*)::int from public.project_rates),
+  0,
+  'staff see no client rates, not even their own'
+);
+
+-- the role claim decides, not only projects.manager_id
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000f002","role":"authenticated","user_role":"worker"}', true);
+
+select is(
+  (select count(*)::int from public.project_rates),
+  0,
+  'a responsible person who is no longer a manager sees no client rates'
 );
 
 -- creating manager resumes membership and project checks
@@ -153,6 +210,9 @@ select throws_ok(
   null,
   'membership cannot be updated'
 );
+
+-- the responsible manager may hand the project over, but not to staff or to nobody
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000f002","role":"authenticated","user_role":"manager"}', true);
 
 select throws_ok(
   $$update public.projects set manager_id = '00000000-0000-0000-0000-000000000a03'
@@ -168,6 +228,8 @@ select throws_ok(
   null,
   'a project always keeps a responsible person'
 );
+
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000a02","role":"authenticated","user_role":"manager"}', true);
 
 select lives_ok(
   $$insert into public.trackers (date, duration_minutes, project_id)
@@ -299,16 +361,67 @@ select is(
 insert into public.project_members (project_id, user_id)
 values ('00000000-0000-0000-0000-00000000fb02', '00000000-0000-0000-0000-000000000a03');
 
+-- client rates are set directly in the database
+reset role;
+update public.project_rates set rate = 62.50
+where project_id = '00000000-0000-0000-0000-00000000fb02'
+  and user_id = '00000000-0000-0000-0000-000000000a03';
+set local role authenticated;
+
 delete from public.project_members
 where project_id = '00000000-0000-0000-0000-00000000fb02'
   and user_id = '00000000-0000-0000-0000-000000000a03';
 
 select is(
-  (select count(*)::int from public.project_rates
+  (select rate from public.project_rates
    where project_id = '00000000-0000-0000-0000-00000000fb02'
      and user_id = '00000000-0000-0000-0000-000000000a03'),
+  62.50,
+  'removing a member keeps their client rate, so their hours can still be invoiced'
+);
+
+insert into public.project_members (project_id, user_id)
+values ('00000000-0000-0000-0000-00000000fb02', '00000000-0000-0000-0000-000000000a03');
+
+select is(
+  (select rate from public.project_rates
+   where project_id = '00000000-0000-0000-0000-00000000fb02'
+     and user_id = '00000000-0000-0000-0000-000000000a03'),
+  62.50,
+  'adding the person back uses the rate they had'
+);
+
+delete from public.project_members
+where project_id = '00000000-0000-0000-0000-00000000fb02'
+  and user_id = '00000000-0000-0000-0000-000000000a03';
+
+-- handovers: an admin, then the responsible manager they chose
+select lives_ok(
+  $$update public.projects set manager_id = '00000000-0000-0000-0000-00000000f002'
+    where id = '00000000-0000-0000-0000-00000000fb02'$$,
+  'an admin can change who is responsible'
+);
+
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000f002","role":"authenticated","user_role":"manager"}', true);
+
+select lives_ok(
+  $$update public.projects set manager_id = '00000000-0000-0000-0000-00000000f003'
+    where id = '00000000-0000-0000-0000-00000000fb02'$$,
+  'the responsible manager can hand the project over'
+);
+
+select is(
+  (select count(*)::int from public.project_rates where project_id = '00000000-0000-0000-0000-00000000fb02'),
   0,
-  'removing a member also removes their rate'
+  'the previous responsible manager stops seeing the client rates'
+);
+
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000a01","role":"authenticated","user_role":"admin"}', true);
+
+select is(
+  (select manager_id::text from public.projects where id = '00000000-0000-0000-0000-00000000fb02'),
+  '00000000-0000-0000-0000-00000000f003',
+  'the handover is saved'
 );
 
 select is((select count(*)::int from public.projects), (select total from project_totals), 'an admin sees every project');
