@@ -103,7 +103,7 @@
     "saveButton": "Change password",
     "savingButton": "Saving…",
     "saved": "Password changed",
-    "botWarning": "Your bot stops working until you reset its password from Bot access."
+    "botWarning": "This revokes your agent account. You can create a new one in the Agent account section."
   },
   "projects": {
     "title": "My projects",
@@ -130,11 +130,11 @@
     "editProject": "Edit project"
   },
   "bot": {
-    "title": "Bot access",
+    "title": "Agent account",
     "description": "A read-only account that sees what you see, for scripts and assistants. It can't change anything.",
-    "createButton": "Create bot",
+    "createButton": "Create agent account",
     "creatingButton": "Creating…",
-    "loginLabel": "Bot login",
+    "loginLabel": "Agent account login",
     "createdOn": "Created {date}",
     "lastSignIn": "Last login {date}",
     "neverSignedIn": "Never logged in",
@@ -142,7 +142,7 @@
     "resetButton": "Reset password",
     "revokeButton": "Revoke",
     "resetDialog": {
-      "title": "Reset the bot's password",
+      "title": "Reset the agent account password",
       "description": "Nothing changes until you press Apply new password. Then the old password stops working, so copy the new one first: it isn't shown again.",
       "newPasswordLabel": "New password",
       "confirmButton": "Apply new password",
@@ -150,9 +150,9 @@
       "resettingButton": "Resetting…"
     },
     "revokeDialog": {
-      "title": "Revoke this bot?",
-      "description": "It loses access right away. This can't be undone, but you can create a new bot.",
-      "confirmButton": "Revoke bot"
+      "title": "Revoke this agent account?",
+      "description": "It loses access right away. This can't be undone, but you can create a new agent account.",
+      "confirmButton": "Revoke agent account"
     },
     "credentials": {
       "emailLabel": "Email",
@@ -163,16 +163,16 @@
       "copyFailed": "Couldn't copy. Select the text and copy it yourself."
     },
     "newBot": {
-      "title": "New bot",
-      "description": "Nothing is created until you press Create bot. Copy the password first: it isn't shown again.",
-      "emailHint": "Any address that isn't in use. The bot signs in with its password only.",
+      "title": "New agent account",
+      "description": "Nothing is created until you press Create agent account. Copy the password first: it isn't shown again.",
+      "emailHint": "Any address that isn't in use. The agent account signs in with its password only.",
       "cancelButton": "Cancel"
     },
-    "created": "Bot created",
-    "revoked": "Bot revoked",
-    "passwordReset": "Bot password changed",
-    "requestFailed": "We couldn't update your bot. Try again in a moment.",
+    "created": "Agent account created",
+    "revoked": "Agent account revoked",
+    "passwordReset": "Agent account password changed",
+    "requestFailed": "We couldn't update your agent account. Try again in a moment.",
     "currentPasswordLabel": "Your current password",
-    "currentPasswordHint": "Confirms it's you before the bot gets a password."
+    "currentPasswordHint": "Confirms it's you before the agent account gets a password."
   }
 }

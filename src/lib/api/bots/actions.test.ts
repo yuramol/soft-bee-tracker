@@ -211,7 +211,7 @@ describe('createBot', () => {
 
     await expect(createBot(INPUT)).resolves.toMatchObject({
       status: 'failed',
-      message: 'You already have a bot. Reset its password or revoke it first.'
+      message: 'You already have an agent account. Reset its password or revoke it first.'
     });
     expect(insert).not.toHaveBeenCalled();
   });
@@ -276,7 +276,10 @@ describe('createBot', () => {
   it('revokes the row when createUser throws', async () => {
     createUser.mockRejectedValue(new TypeError('fetch failed'));
 
-    await expect(createBot(INPUT)).resolves.toEqual({ status: 'failed', message: "We couldn't update your bot. Try again in a moment." });
+    await expect(createBot(INPUT)).resolves.toEqual({
+      status: 'failed',
+      message: "We couldn't update your agent account. Try again in a moment."
+    });
     expect(update).toHaveBeenCalledWith({ revoked_at: expect.any(String) as string });
   });
 
@@ -284,7 +287,10 @@ describe('createBot', () => {
     createUser.mockResolvedValue({ data: { user: null }, error: new AuthApiError('exists', 422, 'email_exists') });
     update.mockResolvedValue({ error: { message: 'db down' } });
 
-    await expect(createBot(INPUT)).resolves.toEqual({ status: 'failed', message: "We couldn't update your bot. Try again in a moment." });
+    await expect(createBot(INPUT)).resolves.toEqual({
+      status: 'failed',
+      message: "We couldn't update your agent account. Try again in a moment."
+    });
     expect(update).toHaveBeenCalledWith({ revoked_at: expect.any(String) as string });
   });
 
@@ -309,7 +315,8 @@ describe('createBot', () => {
 
     await expect(createBot(INPUT)).resolves.toEqual({
       status: 'failed',
-      message: 'Your bot was revoked while it was being created, because your password changed or your access was blocked. Create it again.'
+      message:
+        'Your agent account was revoked while it was being created, because your password changed or your access was blocked. Create it again.'
     });
 
     const [[row]] = insert.mock.calls as [[{ bot_id: string }]];
@@ -320,13 +327,19 @@ describe('createBot', () => {
     select.mockResolvedValue({ data: [], error: null });
     deleteUser.mockResolvedValue({ error: { message: 'auth down' } });
 
-    await expect(createBot(INPUT)).resolves.toEqual({ status: 'failed', message: "We couldn't update your bot. Try again in a moment." });
+    await expect(createBot(INPUT)).resolves.toEqual({
+      status: 'failed',
+      message: "We couldn't update your agent account. Try again in a moment."
+    });
   });
 
   it('reports an unexpected error when the re-check fails', async () => {
     select.mockResolvedValue({ data: null, error: { message: 'db down' } });
 
-    await expect(createBot(INPUT)).resolves.toEqual({ status: 'failed', message: "We couldn't update your bot. Try again in a moment." });
+    await expect(createBot(INPUT)).resolves.toEqual({
+      status: 'failed',
+      message: "We couldn't update your agent account. Try again in a moment."
+    });
     expect(update).toHaveBeenCalledWith({ revoked_at: expect.any(String) as string });
   });
 });
@@ -358,7 +371,7 @@ describe('getBotLastSignIn', () => {
   it('refuses a row with no auth user', async () => {
     getUserById.mockResolvedValue({ data: { user: null }, error: USER_NOT_FOUND });
 
-    await expect(getBotLastSignIn()).resolves.toEqual({ status: 'failed', message: "You don't have an active bot." });
+    await expect(getBotLastSignIn()).resolves.toEqual({ status: 'failed', message: "You don't have an active agent account." });
   });
 });
 
@@ -367,7 +380,7 @@ describe('resetBotPassword', () => {
     maybeSingle.mockResolvedValue({ data: BOT, error: null });
     getUserById.mockResolvedValue({ data: { user: null }, error: USER_NOT_FOUND });
 
-    await expect(resetBotPassword(RESET_INPUT)).resolves.toEqual({ status: 'failed', message: "You don't have an active bot." });
+    await expect(resetBotPassword(RESET_INPUT)).resolves.toEqual({ status: 'failed', message: "You don't have an active agent account." });
     expect(rpc).not.toHaveBeenCalled();
     expect(updateUserById).not.toHaveBeenCalled();
   });

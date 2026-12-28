@@ -204,7 +204,7 @@ begin
     -- a password sign-in, and the refresh of the session it started, get a token
     if coalesce(event ->> 'authentication_method', '') not in ('password', 'token_refresh') then
       return jsonb_build_object(
-        'error', jsonb_build_object('http_code', 403, 'message', 'A bot can only sign in with its password.')
+        'error', jsonb_build_object('http_code', 403, 'message', 'An agent account can only sign in with its password.')
       );
     end if;
 
