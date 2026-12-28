@@ -2,6 +2,7 @@ import { createClient, type Session, type SupabaseClient } from '@supabase/supab
 
 import { extensionAuthStorage } from '../../infrastructure/storage';
 import { EXTENSION_AUTH_PATH } from '../../messaging/bridge';
+import { isAgentAccessToken } from '../../shared/agent-session';
 import { formatFullName } from '../../shared/display-name';
 import { isRecord } from '../../shared/record';
 import type { AuthState, ExtensionConfig } from '../../shared/types';
@@ -42,8 +43,24 @@ export function getExtensionClient(config: ExtensionConfig): SupabaseClient {
   return client;
 }
 
+/**
+ * Signs out a read-only agent session and reports whether there was one. The site and the
+ * auth hook already refuse to connect an agent; this covers a session that got here anyway.
+ */
+export async function dropAgentSession(supabase: SupabaseClient): Promise<boolean> {
+  const { data } = await supabase.auth.getSession();
+
+  if (!data.session || !isAgentAccessToken(data.session.access_token)) {
+    return false;
+  }
+
+  await supabase.auth.signOut({ scope: 'local' });
+  return true;
+}
+
 export function toAuthState(session: Session | null): AuthState {
-  if (!session) {
+  // An agent session counts as signed out even while its sign-out is pending or has failed.
+  if (!session || isAgentAccessToken(session.access_token)) {
     return { status: 'signed-out', email: null, displayName: null };
   }
 
@@ -74,7 +91,7 @@ export async function resolveAuthState(supabase: SupabaseClient, session: Sessio
 export async function verifyAuthState(supabase: SupabaseClient): Promise<AuthState> {
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
 
-  if (sessionError || !sessionData.session) {
+  if (sessionError || !sessionData.session || isAgentAccessToken(sessionData.session.access_token)) {
     return { status: 'signed-out', email: null, displayName: null };
   }
 

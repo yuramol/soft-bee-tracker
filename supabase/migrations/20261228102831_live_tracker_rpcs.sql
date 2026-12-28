@@ -10,15 +10,16 @@
 --   from a trackers policy recurses. a before trigger sees old and new, same as
 --   guard_tracker_invoice_id.
 -- affected objects:
---   - cleanup of duplicate active live rows (safety before unique index)
+--   - precondition check: no user has more than one active live timer
 --   - unique index public.trackers_one_active_live_per_user_idx
 --   - private.live_banked_minutes(public.trackers, timestamptz, text)
 --   - private.guard_tracker_write_live(); trigger guard_tracker_write_live on public.trackers
 --   - public.start_live_tracker, pause_live_tracker, resume_live_tracker,
 --     finish_live_tracker, discard_live_tracker, restart_live_tracker
 -- special risks:
---   - destructive-ish: older duplicate active timers per user are finished so the
---     unique index can be created. newest active row is kept.
+--   - the migration stops, changing nothing, while any user has more than one running
+--     or paused timer. finishing them here would lose or guess tracked time, so each
+--     user must finish or discard the extra timers first. pausing is not enough.
 --   - signed-in inserts and updates that change live columns fail, and so does
 --     deleting a running or paused timer. ordinary time entries, and edits that leave
 --     the live columns as they are, still succeed. sessions with no user (seeds,
@@ -33,25 +34,31 @@
 --     to 0 minutes can still be saved as 1 minute, matching the client minimum.
 --   - security invoker: rls still applies on the underlying table writes.
 
--- safety: keep the newest active live tracker per user; finish older duplicates.
-with ranked as (
-  select
-    t.id,
-    row_number() over (
-      partition by t.user_id
-      order by t.created_at desc, t.id desc
-    ) as rn
-  from public.trackers t
-  where t.is_live
-    and t.live_status in ('start', 'pause')
-)
-update public.trackers t
-set
-  live_status = 'finish',
-  start_live_date = null
-from ranked r
-where t.id = r.id
-  and r.rn > 1;
+-- safety: read-only check. stop before any change if a user has several active timers.
+do $$
+declare
+  duplicates text;
+begin
+  select string_agg(format('%s (%s timers)', d.user_id, d.active_count), ', ' order by d.user_id)
+  into duplicates
+  from (
+    select t.user_id, count(*) as active_count
+    from public.trackers t
+    where t.is_live
+      and t.live_status in ('start', 'pause')
+    group by t.user_id
+    having count(*) > 1
+  ) d;
+
+  if duplicates is not null then
+    raise exception 'migration stopped: some users have more than one active live timer'
+      using
+        errcode = 'unique_violation',
+        detail = format('user ids: %s', duplicates),
+        hint = 'ask each user to finish or discard all timers except one (pausing is not enough), then run the migration again';
+  end if;
+end;
+$$;
 
 create unique index trackers_one_active_live_per_user_idx
   on public.trackers (user_id)

@@ -117,18 +117,25 @@ async function callLiveTrackerRpc(supabase: SupabaseClient, fn: string, args: Re
   const { data, error } = response;
 
   if (error) {
-    const active = await getActiveLiveTracker(supabase).catch(() => null);
     const hint = typeof error.hint === 'string' ? error.hint : null;
     const message = (hint ? LIVE_HINT_MESSAGES[hint] : undefined) ?? error.message;
-    throw new TrackerStateError(message, active);
+    throw await buildMutationError(supabase, message);
   }
 
   if (!data) {
-    const active = await getActiveLiveTracker(supabase).catch(() => null);
-    throw new TrackerStateError(extensionMessages.trackerNotActive, active);
+    throw await buildMutationError(supabase, extensionMessages.trackerNotActive);
   }
 
   return mapTrackerRowToTracker(data);
+}
+
+/** Only a successful read may report the timer state. If it fails too, the state is unknown, not "no timer". */
+async function buildMutationError(supabase: SupabaseClient, message: string): Promise<Error> {
+  try {
+    return new TrackerStateError(message, await getActiveLiveTracker(supabase));
+  } catch {
+    return new Error(message);
+  }
 }
 
 async function getSignedInUserId(supabase: SupabaseClient): Promise<string | null> {

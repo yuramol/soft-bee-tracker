@@ -9,6 +9,8 @@
     "unknownEmail": "Signed in",
     "notTracking": "Not tracking",
     "loadingTracker": "Loading timer…",
+    "loadFailed": "Couldn’t load the timer",
+    "retry": "Try again",
     "start": "Start",
     "stop": "Stop",
     "pause": "Pause",
@@ -30,6 +32,8 @@
     "continue": "Continue",
     "discard": "Discard",
     "loadingTracker": "Loading timer…",
+    "loadFailed": "Couldn’t load the timer",
+    "retry": "Try again",
     "misconfigured": "Extension is not configured.",
     "hide": "Hide",
     "hideHint": "Show it again from the extension menu."

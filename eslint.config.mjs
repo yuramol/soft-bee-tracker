@@ -16,7 +16,8 @@ const eslintConfig = defineConfig([
     'test-results/**',
     'blob-report/**',
     'src/types/supabase-schema.ts',
-    'extension/dist/**'
+    'extension/dist/**',
+    'extension/dist-e2e/**'
   ]),
   ...nextVitals,
   ...nextTs,

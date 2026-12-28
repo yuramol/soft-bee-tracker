@@ -24,6 +24,12 @@ export async function createExtensionSessionGrant(): Promise<ExtensionSessionGra
       return { status: 'missing' };
     }
 
+    // checked before the profile is used: a bot's session profile is its owner's, so the
+    // hash below would sign the bot in as its owner, with write access
+    if (profileState.profile.isBot) {
+      return { status: 'agent' };
+    }
+
     const email = profileState.profile.email.trim();
 
     if (!email) {
@@ -54,4 +60,8 @@ function isGrantToken(value: string): boolean {
   return value.length >= 12 && value.length <= 8192 && !/\s/.test(value);
 }
 
-export type ExtensionSessionGrantResult = { status: 'granted'; tokenHash: string } | { status: 'missing' } | { status: 'error' };
+export type ExtensionSessionGrantResult =
+  | { status: 'granted'; tokenHash: string }
+  | { status: 'missing' }
+  | { status: 'agent' }
+  | { status: 'error' };

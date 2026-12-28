@@ -42,4 +42,6 @@ The site keeps its refresh token in its own cookies. `/extension/auth` asks the 
 
 **Log out** in the popup revokes only the extension session. Signing out on the website does not sign the extension out, and the other way around.
 
+Agent accounts can't use the extension. `/extension/auth` refuses an agent and signs the extension out, and the extension drops an agent session if it ever holds one.
+
 An extension that previously stored the website refresh token deletes that copy on launch without refreshing it. Open `/extension/auth` once to connect again.

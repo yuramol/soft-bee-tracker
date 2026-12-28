@@ -115,6 +115,16 @@ describe('publishSessionToExtension', () => {
     expect(publish).not.toHaveBeenCalled();
   });
 
+  it('refuses an agent and drops the session the extension already has', async () => {
+    const clear = vi.fn().mockResolvedValue({ ok: true });
+    stubWindow({ postMessage, [EXTENSION_SESSION_PUBLISHER]: publish, [EXTENSION_SESSION_CLEAR]: clear });
+    createExtensionSessionGrant.mockResolvedValue({ status: 'agent' });
+
+    await expect(publishSessionToExtension()).resolves.toBe('agent');
+    expect(clear).toHaveBeenCalledOnce();
+    expect(publish).not.toHaveBeenCalled();
+  });
+
   it('reports a rejected grant without calling the extension', async () => {
     createExtensionSessionGrant.mockResolvedValue({ status: 'error' });
 

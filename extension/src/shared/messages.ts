@@ -1,6 +1,7 @@
 export const extensionMessages = {
   unavailable: 'Could not reach the extension. Reload it and try again.',
   sessionRejected: 'Could not save the session. Log in again.',
+  agentRefused: 'Agent accounts can’t use the extension. Log in with your own account.',
   logoutFailed: 'Could not log out of the extension. Try again.',
   misconfigured:
     'Extension is missing Supabase settings. Copy extension/.env.example to extension/.env (local) or extension/.env.dev (shared dev), set VITE_SUPABASE_ANON_KEY, and rebuild.',

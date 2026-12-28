@@ -32,7 +32,7 @@ describe('createExtensionSessionGrant', () => {
     getRouteSession.mockResolvedValue({ role: 'worker' });
     resolveSessionProfile.mockResolvedValue({
       kind: 'active',
-      profile: { id: 'user-1', email: 'ada@softbee.dev' }
+      profile: { id: 'user-1', email: 'ada@softbee.dev', isBot: false }
     });
     generateLink.mockResolvedValue({
       data: {
@@ -63,6 +63,17 @@ describe('createExtensionSessionGrant', () => {
     resolveSessionProfile.mockResolvedValue(kind === 'reset' ? { kind, signOutPath: '/auth/sign-out?reason=blocked' } : { kind });
 
     await expect(createExtensionSessionGrant()).resolves.toEqual({ status: 'missing' });
+    expect(generateLink).not.toHaveBeenCalled();
+  });
+
+  it('does not mint a hash of the owner for an agent', async () => {
+    // an agent's session profile carries its owner's id and email
+    resolveSessionProfile.mockResolvedValue({
+      kind: 'active',
+      profile: { id: 'user-1', email: 'ada@softbee.dev', isBot: true }
+    });
+
+    await expect(createExtensionSessionGrant()).resolves.toEqual({ status: 'agent' });
     expect(generateLink).not.toHaveBeenCalled();
   });
 

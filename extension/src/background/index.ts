@@ -19,6 +19,7 @@ import type {
 import { getTrackerProjects } from './services/projects';
 import {
   buildLoginUrl,
+  dropAgentSession,
   getExtensionClient,
   readExtensionConfig,
   refreshSessionIfDue,
@@ -47,12 +48,15 @@ const REFRESH_ALARM_MINUTES = 15;
 const TRACKER_POLL_MINUTES = 1;
 
 const config = readExtensionConfig();
-let lastKnownTrackerFingerprint = 'null';
+// null until this worker first reads the timer. Tabs may still show one from before a restart, so that read is always broadcast.
+let lastKnownTrackerFingerprint: string | null = null;
 let lastKnownTracker: Tracker | null = null;
+// Both counters start at the clock, not 0. Chrome restarts this worker while tabs stay open, and tabs ignore a revision
+// lower than the last one they saw.
 // Bumped before every auth broadcast. Older in-flight reads must not win.
-let authRevision = 0;
+let authRevision = Date.now();
 // Bumped for every tracker broadcast. Separate from auth so a pause is never dropped or overwritten by a profile refresh.
-let trackerEpoch = 0;
+let trackerEpoch = Date.now();
 
 function misconfiguredState(): AuthState {
   return { status: 'misconfigured', email: null, displayName: null };
@@ -150,10 +154,15 @@ async function syncActiveTracker(supabase: SupabaseClient, options?: { forceBroa
     return lastKnownTracker;
   }
 
-  const { data } = await supabase.auth.getSession();
+  const { data, error } = await supabase.auth.getSession();
 
   if (epoch !== trackerEpoch) {
     return lastKnownTracker;
+  }
+
+  if (error) {
+    // The session could not be refreshed, which is not a logout. The timer may still be running.
+    throw new Error(error.message);
   }
 
   if (!data.session) {
@@ -199,6 +208,10 @@ async function storeSession(supabase: SupabaseClient, tokenHash: string): Promis
 
   if (error || !data.session) {
     return { ok: false, message: extensionMessages.sessionRejected };
+  }
+
+  if (await dropAgentSession(supabase)) {
+    return { ok: false, message: extensionMessages.agentRefused };
   }
 
   const seen = authRevision;
@@ -281,6 +294,7 @@ async function handleRequest(request: InternalExtensionRequest): Promise<Extensi
   }
 
   const supabase = getExtensionClient(config);
+  await dropAgentSession(supabase);
 
   switch (request.type) {
     case 'GET_AUTH_STATE': {
@@ -360,6 +374,20 @@ function startAuthListener(): void {
 }
 
 async function publishAuthChange(supabase: SupabaseClient, session: Session | null, revision: number): Promise<void> {
+  if (session && (await dropAgentSession(supabase))) {
+    // The sign-out fires its own auth change, which tells the popup and the tabs.
+    return;
+  }
+
+  if (!session) {
+    // supabase-js also reports a failed refresh as a null session. After a real logout there is no error.
+    const { error } = await supabase.auth.getSession();
+
+    if (error) {
+      return;
+    }
+  }
+
   const state = await resolveAuthState(supabase, session);
 
   if (revision !== authRevision) {
@@ -420,7 +448,12 @@ async function pollTrackerFromAlarm(): Promise<void> {
 
   try {
     const supabase = getExtensionClient(config);
-    const { data } = await supabase.auth.getSession();
+    const { data, error } = await supabase.auth.getSession();
+
+    if (error) {
+      return;
+    }
+
     const state = toAuthState(data.session);
 
     if (state.status !== 'signed-in') {

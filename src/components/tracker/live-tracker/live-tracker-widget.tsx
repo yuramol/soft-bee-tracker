@@ -27,7 +27,8 @@ export function LiveTrackerWidget() {
 
   return (
     <div className='animate-in fade-in slide-in-from-bottom-2 fixed right-4 bottom-4 z-40 flex items-end gap-2 duration-300'>
-      {tracker ? <ActiveTimer tracker={tracker} /> : null}
+      {/* keyed so an open finish or discard dialog never carries over to another timer */}
+      {tracker ? <ActiveTimer key={tracker.id} tracker={tracker} /> : null}
       {tracker ? <LiveTrackerFabButton isTracking aria-hidden tabIndex={-1} className='pointer-events-none' /> : <StartLiveTrackerDialog />}
     </div>
   );

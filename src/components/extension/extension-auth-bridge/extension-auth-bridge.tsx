@@ -1,8 +1,13 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
+import { Button } from '@ui/button';
+import { ROUTES } from '@/constants';
+import { useSignOut } from '@/lib/api/auth';
 import { publishSessionToExtension, type ExtensionPublishResult } from '@/lib/extension/publish-session';
+import { buildLoginPath } from '@/lib/route-access';
 
 import content from './content.json';
 
@@ -46,7 +51,29 @@ export function ExtensionAuthBridge() {
     <section className='flex max-w-lg flex-col gap-2' aria-live='polite'>
       <h1 className='text-2xl font-semibold tracking-tight'>{copy.title}</h1>
       <p className='text-muted-foreground text-sm'>{copy.body}</p>
+      {status === 'agent' ? <AgentLogOutButton /> : null}
     </section>
+  );
+}
+
+// without it an agent is stuck: the extension's login link leads a signed-in user back here
+function AgentLogOutButton() {
+  const router = useRouter();
+  const signOut = useSignOut({ onSuccess: handleSignedOut });
+
+  function handleSignedOut() {
+    router.push(buildLoginPath(ROUTES.EXTENSION_AUTH));
+    router.refresh();
+  }
+
+  function handleLogOutClick() {
+    signOut.mutate();
+  }
+
+  return (
+    <Button className='mt-2 self-start' disabled={signOut.isPending} onClick={handleLogOutClick}>
+      {content.agentLogOut}
+    </Button>
   );
 }
 
@@ -62,6 +89,7 @@ const BRIDGE_COPY: Record<BridgeStatus, BridgeCopy> = {
   pending: { title: content.pendingTitle, body: content.pendingBody },
   connected: { title: content.connectedTitle, body: content.connectedBody },
   missing: { title: content.missingTitle, body: content.missingBody },
+  agent: { title: content.agentTitle, body: content.agentBody },
   rejected: { title: content.rejectedTitle, body: content.rejectedBody },
   'extension-missing': { title: content.extensionMissingTitle, body: content.extensionMissingBody }
 };
@@ -71,4 +99,4 @@ interface BridgeCopy {
   body: string;
 }
 
-type BridgeStatus = 'pending' | 'connected' | 'missing' | 'rejected' | 'extension-missing';
+type BridgeStatus = 'pending' | 'connected' | 'missing' | 'agent' | 'rejected' | 'extension-missing';

@@ -14,7 +14,7 @@ export interface ExtensionStoreSessionResult {
   unavailable?: boolean;
 }
 
-export type ExtensionPublishResult = 'connected' | 'missing' | 'rejected' | 'unavailable';
+export type ExtensionPublishResult = 'connected' | 'missing' | 'agent' | 'rejected' | 'unavailable';
 
 // The page-world bridge is installed by the extension and is untyped at this boundary.
 interface ExtensionSessionPublisher {
@@ -88,6 +88,12 @@ export async function publishSessionToExtension(): Promise<ExtensionPublishResul
 
   if (grant.status === 'missing') {
     return 'missing';
+  }
+
+  if (grant.status === 'agent') {
+    // Whatever session the extension holds, it must not stay connected next to an agent.
+    await clearExtensionSession();
+    return 'agent';
   }
 
   if (grant.status !== 'granted') {

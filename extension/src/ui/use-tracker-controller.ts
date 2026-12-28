@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { isTrackerStateChanged, sendExtensionRequest } from '../messaging/messaging';
-import type { CreateTrackerInput, StartLiveTrackerInput, Tracker, TrackerProject } from '../shared/tracker';
+import type { FinishLiveTrackerInput, StartLiveTrackerInput, Tracker, TrackerProject } from '../shared/tracker';
 import type { InternalExtensionRequest } from '../shared/types';
 
 interface TrackerController {
   tracker: Tracker | null;
+  // false until the timer state was read once. a null tracker means "not tracking" only when this is true
+  isKnown: boolean;
   isLoading: boolean;
   isBusy: boolean;
   error: string | null;
@@ -14,8 +16,9 @@ interface TrackerController {
   start: (input: StartLiveTrackerInput) => Promise<boolean>;
   pause: () => Promise<boolean>;
   resume: () => Promise<boolean>;
-  finish: (entry: CreateTrackerInput) => Promise<boolean>;
-  discard: () => Promise<boolean>;
+  // finish and discard take the id the user confirmed. the active timer can change while a dialog is open
+  finish: (input: FinishLiveTrackerInput) => Promise<boolean>;
+  discard: (trackerId: string) => Promise<boolean>;
   clearError: () => void;
 }
 
@@ -25,6 +28,7 @@ interface RefreshOptions {
 
 export function useTrackerController(isSignedIn: boolean): TrackerController {
   const [tracker, setTracker] = useState<Tracker | null>(null);
+  const [isKnown, setIsKnown] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -32,6 +36,7 @@ export function useTrackerController(isSignedIn: boolean): TrackerController {
   const refreshInFlight = useRef<Promise<Tracker | null> | null>(null);
   const isSignedInRef = useRef(isSignedIn);
   const trackerRevisionRef = useRef(0);
+  const isKnownRef = useRef(false);
 
   function applyTracker(next: Tracker | null) {
     trackerRef.current = next;
@@ -51,6 +56,13 @@ export function useTrackerController(isSignedIn: boolean): TrackerController {
     }
 
     applyTracker(next);
+
+    if (!isKnownRef.current) {
+      isKnownRef.current = true;
+      setIsKnown(true);
+      // drop the message from the failed first read
+      setError(null);
+    }
   }
 
   const refresh = useCallback(
@@ -168,6 +180,8 @@ export function useTrackerController(isSignedIn: boolean): TrackerController {
 
       // the session ended: drop its state so the next sign-in starts clean
       applyTracker(null);
+      isKnownRef.current = false;
+      setIsKnown(false);
       setIsLoading(true);
       setError(null);
     };
@@ -229,27 +243,11 @@ export function useTrackerController(isSignedIn: boolean): TrackerController {
   }, [runMutation]);
 
   const finish = useCallback(
-    async (entry: CreateTrackerInput) => {
-      const current = trackerRef.current;
-
-      if (!current) {
-        return false;
-      }
-
-      return runMutation({ type: 'FINISH_LIVE_TRACKER', trackerId: current.id, entry });
-    },
+    ({ trackerId, entry }: FinishLiveTrackerInput) => runMutation({ type: 'FINISH_LIVE_TRACKER', trackerId, entry }),
     [runMutation]
   );
 
-  const discard = useCallback(async () => {
-    const current = trackerRef.current;
-
-    if (!current) {
-      return false;
-    }
-
-    return runMutation({ type: 'DISCARD_LIVE_TRACKER', trackerId: current.id });
-  }, [runMutation]);
+  const discard = useCallback((trackerId: string) => runMutation({ type: 'DISCARD_LIVE_TRACKER', trackerId }), [runMutation]);
 
   const clearError = useCallback(() => {
     setError(null);
@@ -258,6 +256,7 @@ export function useTrackerController(isSignedIn: boolean): TrackerController {
   // signed-out callers never see state left over from the previous session
   return {
     tracker: isSignedIn ? tracker : null,
+    isKnown: isSignedIn && isKnown,
     isLoading: isSignedIn && isLoading,
     isBusy,
     error: isSignedIn ? error : null,

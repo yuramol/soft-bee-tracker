@@ -40,15 +40,27 @@ export function FabApp() {
   const [position, setPosition] = useState<FabPosition>(defaultFabPosition);
   const [isDragging, setIsDragging] = useState(false);
   const [isStartOpen, setIsStartOpen] = useState(false);
-  const [isFinishOpen, setIsFinishOpen] = useState(false);
-  const [finishOpenedAt, setFinishOpenedAt] = useState(0);
-  const [isDiscardOpen, setIsDiscardOpen] = useState(false);
+  // the timer each dialog was opened for; null while that dialog is closed
+  const [finishTrackerId, setFinishTrackerId] = useState<string | null>(null);
+  const [discardTrackerId, setDiscardTrackerId] = useState<string | null>(null);
   const dragRef = useRef<DragSession | null>(null);
   const positionRef = useRef(position);
   const anchorRef = useRef<FabPositionAnchor>(defaultFabAnchor());
   const isSignedOut = state?.status === 'signed-out';
   const dockSide = position.left < window.innerWidth / 2 ? 'start' : 'end';
   const stripError = authError ?? tracker.error;
+  const activeTrackerId = tracker.tracker?.id ?? null;
+  const isFinishOpen = finishTrackerId !== null;
+  const isDiscardOpen = discardTrackerId !== null;
+
+  // close the dialog once its timer is gone. only hiding it would bring it back for a later timer
+  if (finishTrackerId !== null && finishTrackerId !== activeTrackerId) {
+    setFinishTrackerId(null);
+  }
+
+  if (discardTrackerId !== null && discardTrackerId !== activeTrackerId) {
+    setDiscardTrackerId(null);
+  }
 
   useEffect(() => {
     positionRef.current = position;
@@ -299,24 +311,20 @@ export function FabApp() {
         return;
       }
 
-      setFinishOpenedAt(Date.now());
-      setIsFinishOpen(true);
+      setFinishTrackerId(active.id);
     })();
   }
 
   function handleFinishClose() {
-    setIsFinishOpen(false);
+    setFinishTrackerId(null);
   }
 
   async function handleFinish(entry: CreateTrackerInput) {
-    const active = await tracker.refresh({ silent: true });
-
-    if (!active) {
-      setIsFinishOpen(false);
+    if (finishTrackerId === null) {
       return false;
     }
 
-    return tracker.finish(entry);
+    return tracker.finish({ trackerId: finishTrackerId, entry });
   }
 
   function handleDiscardClick() {
@@ -327,29 +335,28 @@ export function FabApp() {
         return;
       }
 
-      setIsDiscardOpen(true);
+      setDiscardTrackerId(active.id);
     })();
   }
 
   function handleDiscardClose() {
-    setIsDiscardOpen(false);
+    setDiscardTrackerId(null);
   }
 
   function handleDiscardConfirm() {
-    void (async () => {
-      const active = await tracker.refresh({ silent: true });
+    if (discardTrackerId === null) {
+      return;
+    }
 
-      if (!active) {
-        setIsDiscardOpen(false);
-        return;
-      }
-
-      const didDiscard = await tracker.discard();
-
+    void tracker.discard(discardTrackerId).then((didDiscard) => {
       if (didDiscard) {
-        setIsDiscardOpen(false);
+        setDiscardTrackerId(null);
       }
-    })();
+    });
+  }
+
+  function handleRetryClick() {
+    void tracker.refresh();
   }
 
   function handleStartOpenClick() {
@@ -369,10 +376,12 @@ export function FabApp() {
           state={state}
           error={stripError}
           tracker={tracker.tracker}
+          isTrackerKnown={tracker.isKnown}
           isLoadingTracker={tracker.isLoading}
           isBusy={tracker.isBusy}
           loadProjects={tracker.loadProjects}
           onLogin={handleLoginClick}
+          onRetry={handleRetryClick}
           onStart={handleStartOpenClick}
           onPauseResume={handlePauseResumeClick}
           onStop={handleStopClick}
@@ -405,9 +414,9 @@ export function FabApp() {
         <StartTrackerDialog isBusy={tracker.isBusy} loadProjects={tracker.loadProjects} onClose={handleStartClose} onStart={handleStart} />
       ) : null}
 
-      {finishOpenedAt > 0 && tracker.tracker && isFinishOpen ? (
+      {isFinishOpen && tracker.tracker ? (
         <FinishTrackerDialog
-          key={finishOpenedAt}
+          key={finishTrackerId}
           tracker={tracker.tracker}
           isBusy={tracker.isBusy}
           loadProjects={tracker.loadProjects}
@@ -441,10 +450,12 @@ function TrackerStrip({
   state,
   error,
   tracker,
+  isTrackerKnown,
   isLoadingTracker,
   isBusy,
   loadProjects,
   onLogin,
+  onRetry,
   onStart,
   onPauseResume,
   onStop,
@@ -459,10 +470,12 @@ function TrackerStrip({
         <StripBody
           state={state}
           tracker={tracker}
+          isTrackerKnown={isTrackerKnown}
           isLoadingTracker={isLoadingTracker}
           isBusy={isBusy}
           loadProjects={loadProjects}
           onLogin={onLogin}
+          onRetry={onRetry}
           onStart={onStart}
           onPauseResume={onPauseResume}
           onStop={onStop}
@@ -486,10 +499,12 @@ function TrackerStrip({
 function StripBody({
   state,
   tracker,
+  isTrackerKnown,
   isLoadingTracker,
   isBusy,
   loadProjects,
   onLogin,
+  onRetry,
   onStart,
   onPauseResume,
   onStop,
@@ -528,6 +543,19 @@ function StripBody({
         onStop={onStop}
         onDiscard={onDiscard}
       />
+    );
+  }
+
+  if (!isTrackerKnown) {
+    return (
+      <>
+        <p className='status'>{content.fab.loadFailed}</p>
+        <div className='controls'>
+          <button type='button' className='primary-action' onClick={onRetry}>
+            {content.fab.retry}
+          </button>
+        </div>
+      </>
     );
   }
 
@@ -827,10 +855,12 @@ interface TrackerStripProps {
   state: AuthState | null;
   error: string | null;
   tracker: Tracker | null;
+  isTrackerKnown: boolean;
   isLoadingTracker: boolean;
   isBusy: boolean;
   loadProjects: () => Promise<TrackerProject[]>;
   onLogin: () => void;
+  onRetry: () => void;
   onStart: () => void;
   onPauseResume: () => void;
   onStop: () => void;
@@ -841,10 +871,12 @@ interface TrackerStripProps {
 interface StripBodyProps {
   state: AuthState | null;
   tracker: Tracker | null;
+  isTrackerKnown: boolean;
   isLoadingTracker: boolean;
   isBusy: boolean;
   loadProjects: () => Promise<TrackerProject[]>;
   onLogin: () => void;
+  onRetry: () => void;
   onStart: () => void;
   onPauseResume: () => void;
   onStop: () => void;

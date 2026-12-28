@@ -15,14 +15,14 @@ import { ConfirmDialog } from '../content/confirm-dialog';
 import { FinishTrackerDialog } from '../content/finish-tracker-dialog';
 import { StartTrackerDialog } from '../content/start-tracker-dialog';
 
-type PopupDialog = 'finish' | 'reset' | 'start';
+// finish and reset stay tied to the timer they were opened for
+type PopupDialog = { kind: 'start' } | { kind: 'finish' | 'reset'; trackerId: string };
 
 export function Popup() {
   const { state, error: authError, login, logout } = useAuthController({ verify: true });
   const isSignedIn = state?.status === 'signed-in';
   const tracker = useTrackerController(Boolean(isSignedIn));
   const [dialog, setDialog] = useState<PopupDialog | null>(null);
-  const [finishOpenedAt, setFinishOpenedAt] = useState(0);
   const error = authError ?? tracker.error;
   const activeTracker = tracker.tracker;
 
@@ -52,7 +52,11 @@ export function Popup() {
       return;
     }
 
-    setDialog('start');
+    setDialog({ kind: 'start' });
+  }
+
+  function handleRetryClick() {
+    void tracker.refresh();
   }
 
   function handleStartClick() {
@@ -98,8 +102,7 @@ export function Popup() {
         return;
       }
 
-      setFinishOpenedAt(Date.now());
-      setDialog('finish');
+      setDialog({ kind: 'finish', trackerId: active.id });
     })();
   }
 
@@ -112,36 +115,28 @@ export function Popup() {
         return;
       }
 
-      setDialog('reset');
+      setDialog({ kind: 'reset', trackerId: active.id });
     })();
   }
 
   async function handleFinish(entry: CreateTrackerInput) {
-    const active = await tracker.refresh({ silent: true });
-
-    if (!active) {
-      setDialog(null);
+    if (dialog?.kind !== 'finish') {
       return false;
     }
 
-    return tracker.finish(entry);
+    return tracker.finish({ trackerId: dialog.trackerId, entry });
   }
 
   function handleResetConfirm() {
-    void (async () => {
-      const active = await tracker.refresh({ silent: true });
+    if (dialog?.kind !== 'reset') {
+      return;
+    }
 
-      if (!active) {
-        setDialog(null);
-        return;
-      }
-
-      const didDiscard = await tracker.discard();
-
+    void tracker.discard(dialog.trackerId).then((didDiscard) => {
       if (didDiscard) {
         setDialog(null);
       }
-    })();
+    });
   }
 
   return (
@@ -157,13 +152,14 @@ export function Popup() {
       <PopupBody
         state={state}
         dialog={dialog}
-        finishOpenedAt={finishOpenedAt}
         tracker={tracker.tracker}
+        isTrackerKnown={tracker.isKnown}
         isLoadingTracker={tracker.isLoading}
         isBusy={tracker.isBusy}
         loadProjects={tracker.loadProjects}
         onLogin={handleLoginClick}
         onLogout={handleLogoutClick}
+        onRetry={handleRetryClick}
         onStart={handleStartClick}
         onPauseResume={handlePauseResumeClick}
         onStop={handleStopClick}
@@ -205,13 +201,14 @@ function FabVisibilityToggle() {
 function PopupBody({
   state,
   dialog,
-  finishOpenedAt,
   tracker,
+  isTrackerKnown,
   isLoadingTracker,
   isBusy,
   loadProjects,
   onLogin,
   onLogout,
+  onRetry,
   onStart,
   onPauseResume,
   onStop,
@@ -250,7 +247,6 @@ function PopupBody({
       {dialog ? (
         <PopupDialogs
           dialog={dialog}
-          finishOpenedAt={finishOpenedAt}
           tracker={tracker}
           isBusy={isBusy}
           loadProjects={loadProjects}
@@ -262,9 +258,11 @@ function PopupBody({
       ) : (
         <TrackerActions
           tracker={tracker}
+          isKnown={isTrackerKnown}
           isLoading={isLoadingTracker}
           isBusy={isBusy}
           loadProjects={loadProjects}
+          onRetry={onRetry}
           onStart={onStart}
           onPauseResume={onPauseResume}
           onStop={onStop}
@@ -275,9 +273,31 @@ function PopupBody({
   );
 }
 
-function TrackerActions({ tracker, isLoading, isBusy, loadProjects, onStart, onPauseResume, onStop, onReset }: TrackerActionsProps) {
+function TrackerActions({
+  tracker,
+  isKnown,
+  isLoading,
+  isBusy,
+  loadProjects,
+  onRetry,
+  onStart,
+  onPauseResume,
+  onStop,
+  onReset
+}: TrackerActionsProps) {
   if (isLoading && !tracker) {
     return <p className='body'>{content.popup.loadingTracker}</p>;
+  }
+
+  if (!isKnown) {
+    return (
+      <section className='tracker-card' data-mode='idle' aria-label={content.fab.region}>
+        <p className='status'>{content.popup.loadFailed}</p>
+        <button className='primary-action' type='button' onClick={onRetry}>
+          {content.popup.retry}
+        </button>
+      </section>
+    );
   }
 
   if (!tracker) {
@@ -365,25 +385,15 @@ function LiveCard({ tracker, isBusy, loadProjects, onPauseResume, onStop, onRese
   );
 }
 
-function PopupDialogs({
-  dialog,
-  finishOpenedAt,
-  tracker,
-  isBusy,
-  loadProjects,
-  onClose,
-  onStart,
-  onFinish,
-  onResetConfirm
-}: PopupDialogsProps) {
-  if (dialog === 'start') {
+function PopupDialogs({ dialog, tracker, isBusy, loadProjects, onClose, onStart, onFinish, onResetConfirm }: PopupDialogsProps) {
+  if (dialog.kind === 'start') {
     return <StartTrackerDialog isBusy={isBusy} loadProjects={loadProjects} onClose={onClose} onStart={onStart} />;
   }
 
-  if (dialog === 'finish' && tracker) {
+  if (dialog.kind === 'finish' && tracker) {
     return (
       <FinishTrackerDialog
-        key={finishOpenedAt}
+        key={dialog.trackerId}
         tracker={tracker}
         isBusy={isBusy}
         loadProjects={loadProjects}
@@ -393,7 +403,7 @@ function PopupDialogs({
     );
   }
 
-  if (dialog === 'reset' && tracker) {
+  if (dialog.kind === 'reset' && tracker) {
     return <ResetConfirm tracker={tracker} loadProjects={loadProjects} isBusy={isBusy} onConfirm={onResetConfirm} onClose={onClose} />;
   }
 
@@ -485,11 +495,11 @@ function canKeepDialog(dialog: PopupDialog, isSignedIn: boolean, activeTracker: 
     return false;
   }
 
-  if (dialog === 'start') {
+  if (dialog.kind === 'start') {
     return !activeTracker;
   }
 
-  return Boolean(activeTracker);
+  return activeTracker?.id === dialog.trackerId;
 }
 
 function useProjectName(projectId: string, loadProjects: () => Promise<TrackerProject[]>): string {
@@ -529,13 +539,14 @@ interface LinkButtonProps {
 interface PopupBodyProps {
   state: AuthState | null;
   dialog: PopupDialog | null;
-  finishOpenedAt: number;
   tracker: Tracker | null;
+  isTrackerKnown: boolean;
   isLoadingTracker: boolean;
   isBusy: boolean;
   loadProjects: () => Promise<TrackerProject[]>;
   onLogin: () => void;
   onLogout: () => void;
+  onRetry: () => void;
   onStart: () => void;
   onPauseResume: () => void;
   onStop: () => void;
@@ -548,9 +559,11 @@ interface PopupBodyProps {
 
 interface TrackerActionsProps {
   tracker: Tracker | null;
+  isKnown: boolean;
   isLoading: boolean;
   isBusy: boolean;
   loadProjects: () => Promise<TrackerProject[]>;
+  onRetry: () => void;
   onStart: () => void;
   onPauseResume: () => void;
   onStop: () => void;
@@ -568,7 +581,6 @@ interface LiveCardProps {
 
 interface PopupDialogsProps {
   dialog: PopupDialog;
-  finishOpenedAt: number;
   tracker: Tracker | null;
   isBusy: boolean;
   loadProjects: () => Promise<TrackerProject[]>;

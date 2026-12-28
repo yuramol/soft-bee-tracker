@@ -1,0 +1,218 @@
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
+import type { TrackerRow } from '../../extension/src/shared/tracker';
+
+const USER = { id: 'user-1', email: 'ada@example.test', first_name: 'Ada', last_name: 'Lovelace' };
+
+/**
+ * The few Supabase endpoints the extension calls. Like the live tracker RPCs, a write is
+ * applied only when its id is the active timer; otherwise it fails with tracker_live.not_active.
+ */
+export async function startFakeBackend(): Promise<FakeBackend> {
+  const projects: ProjectRow[] = [];
+  const mutations: TrackerMutation[] = [];
+  let activeTimer: TrackerRow | null = null;
+
+  function startTimer(projectName: string): string {
+    const sequence = projects.length + 1;
+    const now = new Date();
+    const project: ProjectRow = { id: `project-${sequence}`, name: projectName, status: 'active' };
+
+    projects.push(project);
+    activeTimer = buildTimer(`timer-${sequence}`, project.id, now);
+
+    return activeTimer.id;
+  }
+
+  async function handleRequest(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const { pathname } = new URL(request.url ?? '/', 'http://localhost');
+
+    switch (pathname) {
+      case '/':
+        response.setHeader('content-type', 'text/html');
+        response.end('<!doctype html><title>Any site</title><h1>Any site</h1>');
+        return;
+      case '/auth/v1/user':
+        sendJson(response, 200, buildAuthUser());
+        return;
+      case '/rest/v1/users':
+        sendRows(request, response, [USER]);
+        return;
+      case '/rest/v1/projects':
+        sendRows(request, response, projects);
+        return;
+      case '/rest/v1/trackers':
+        sendRows(request, response, activeTimer ? [activeTimer] : []);
+        return;
+      case '/rest/v1/rpc/finish_live_tracker':
+      case '/rest/v1/rpc/discard_live_tracker': {
+        const input = JSON.parse(await readBody(request)) as LiveTrackerRpcInput;
+        const timer = activeTimer;
+
+        mutations.push({
+          action: pathname.endsWith('finish_live_tracker') ? 'finish' : 'discard',
+          timerId: input.target_tracker_id,
+          description: input.target_description ?? null
+        });
+
+        if (timer?.id !== input.target_tracker_id) {
+          sendJson(response, 400, {
+            code: 'P0002',
+            message: 'this timer is no longer active',
+            details: null,
+            hint: 'tracker_live.not_active'
+          });
+          return;
+        }
+
+        activeTimer = null;
+        sendJson(response, 200, { ...timer, live_status: 'finish', start_live_date: null });
+        return;
+      }
+      default:
+        sendJson(response, 404, { message: `The fake backend has no ${request.method} ${pathname}` });
+    }
+  }
+
+  const server = createServer((request, response) => {
+    handleRequest(request, response).catch((error: Error) => sendJson(response, 500, { message: error.message }));
+  });
+
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+  return {
+    port: (server.address() as AddressInfo).port,
+    mutations,
+    startTimer,
+    endTimer: () => {
+      activeTimer = null;
+    },
+    getActiveTimerId: () => activeTimer?.id ?? null,
+    close: () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+      })
+  };
+}
+
+/** A stored session as supabase-js writes it. The token is unsigned: only the fake backend accepts it. */
+export function buildSession() {
+  const expiresAt = Math.floor(Date.now() / 1000) + 24 * 60 * 60;
+  const claims = { sub: USER.id, email: USER.email, role: 'authenticated', aud: 'authenticated', exp: expiresAt };
+
+  return {
+    access_token: [{ alg: 'HS256', typ: 'JWT' }, claims, 'signature']
+      .map((part) => Buffer.from(JSON.stringify(part)).toString('base64url'))
+      .join('.'),
+    refresh_token: 'e2e-refresh-token',
+    token_type: 'bearer',
+    expires_in: 24 * 60 * 60,
+    expires_at: expiresAt,
+    user: buildAuthUser()
+  };
+}
+
+function buildAuthUser() {
+  return {
+    id: USER.id,
+    email: USER.email,
+    aud: 'authenticated',
+    role: 'authenticated',
+    app_metadata: {},
+    user_metadata: {},
+    created_at: '2026-01-01T00:00:00.000Z'
+  };
+}
+
+function buildTimer(id: string, projectId: string, now: Date): TrackerRow {
+  const timestamp = now.toISOString();
+  const localDate = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, '0')).join('-');
+
+  return {
+    id,
+    created_at: timestamp,
+    updated_at: timestamp,
+    date: localDate,
+    description: null,
+    duration_minutes: 0,
+    invoice_id: null,
+    is_live: true,
+    live_duration_minutes: 30,
+    live_status: 'start',
+    status: 'new',
+    start_live_date: timestamp,
+    project_id: projectId,
+    user_id: USER.id,
+    transaction_id: null,
+    reviewed_by: null,
+    reviewed_at: null,
+    review_note: null
+  };
+}
+
+function sendRows(request: IncomingMessage, response: ServerResponse, rows: object[]) {
+  const wantsSingleRow = request.headers.accept?.includes('application/vnd.pgrst.object+json');
+
+  if (!wantsSingleRow) {
+    sendJson(response, 200, rows);
+    return;
+  }
+
+  if (rows.length === 1) {
+    sendJson(response, 200, rows[0]);
+    return;
+  }
+
+  sendJson(response, 406, {
+    code: 'PGRST116',
+    message: 'Not a single row',
+    details: `The result contains ${rows.length} rows`,
+    hint: null
+  });
+}
+
+function sendJson(response: ServerResponse, status: number, body: object) {
+  response.writeHead(status, { 'content-type': 'application/json' });
+  response.end(JSON.stringify(body));
+}
+
+async function readBody(request: IncomingMessage): Promise<string> {
+  const chunks: Buffer[] = [];
+
+  for await (const chunk of request) {
+    chunks.push(chunk as Buffer);
+  }
+
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+export interface FakeBackend {
+  port: number;
+  /** Every save and discard the extension sent, in order. */
+  mutations: TrackerMutation[];
+  /** Starts a timer on a new project, replacing the active one, as if done on the website. Returns its id. */
+  startTimer: (projectName: string) => string;
+  /** Ends the active timer, as if done on the website. */
+  endTimer: () => void;
+  getActiveTimerId: () => string | null;
+  close: () => Promise<void>;
+}
+
+interface TrackerMutation {
+  action: 'discard' | 'finish';
+  timerId: string;
+  description: string | null;
+}
+
+interface LiveTrackerRpcInput {
+  target_tracker_id: string;
+  target_description?: string | null;
+}
+
+interface ProjectRow {
+  id: string;
+  name: string;
+  status: 'active' | 'archived';
+}
