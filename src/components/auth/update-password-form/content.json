@@ -3,5 +3,5 @@
   "confirmPasswordLabel": "Confirm new password",
   "passwordPlaceholder": "••••••••",
   "submitButton": "Change password",
-  "botWarning": "Your bot stops working until you reset its password from Bot access on your profile."
+  "botWarning": "This revokes your agent account. You can create a new one in the Agent account section of your profile."
 }
