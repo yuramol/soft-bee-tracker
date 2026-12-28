@@ -132,6 +132,8 @@
   display: block;
   width: 320px;
   height: 52px;
+  /* Above the button. Its glow reaches the panel, and Chrome would report the panel as covered (useCoverGuard). */
+  z-index: 1;
   /* Must match panel.css. If the two differ, Chrome paints the iframe opaque. */
   color-scheme: light;
 }

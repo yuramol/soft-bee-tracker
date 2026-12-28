@@ -14,6 +14,7 @@ import { useAuthController } from '../ui/use-auth-controller';
 import { useNow } from '../ui/use-now';
 import { useTrackerController } from '../ui/use-tracker-controller';
 import { sendPanelMessage } from './host-connection';
+import { useCoverGuard } from './use-cover-guard';
 
 const HIDE_NOTE_ID = 'soft-bee-tracker-hide-note';
 
@@ -32,7 +33,6 @@ export function Panel({ port, initialFrame }: PanelProps) {
   const [finishTrackerId, setFinishTrackerId] = useState<string | null>(null);
   const [discardTrackerId, setDiscardTrackerId] = useState<string | null>(null);
   const stripRef = useRef<HTMLElement | null>(null);
-  const stripError = authError ?? tracker.error;
   const activeTrackerId = tracker.tracker?.id ?? null;
   const isFinishOpen = finishTrackerId !== null;
   const isDiscardOpen = discardTrackerId !== null;
@@ -52,6 +52,9 @@ export function Panel({ port, initialFrame }: PanelProps) {
   const isStripHidden = isDialogOpen || frame.kind === 'dialog';
 
   useReportedLayout(port, stripRef, isDialogOpen);
+
+  const isRefused = useCoverGuard(isDialogShown ? '.dialog' : '.strip');
+  const notice = isRefused ? content.fab.covered : (authError ?? tracker.error);
 
   useEffect(() => {
     if (isDialogOpen) {
@@ -188,7 +191,7 @@ export function Panel({ port, initialFrame }: PanelProps) {
     <>
       <TrackerStrip
         state={state}
-        error={stripError}
+        error={notice}
         tracker={tracker.tracker}
         isTrackerKnown={tracker.isKnown}
         isLoadingTracker={tracker.isLoading}
@@ -207,7 +210,13 @@ export function Panel({ port, initialFrame }: PanelProps) {
       />
 
       {isDialogShown && isStartOpen ? (
-        <StartTrackerDialog isBusy={tracker.isBusy} loadProjects={tracker.loadProjects} onClose={handleStartClose} onStart={handleStart} />
+        <StartTrackerDialog
+          isBusy={tracker.isBusy}
+          notice={notice}
+          loadProjects={tracker.loadProjects}
+          onClose={handleStartClose}
+          onStart={handleStart}
+        />
       ) : null}
 
       {isDialogShown && isFinishOpen && tracker.tracker ? (
@@ -215,6 +224,7 @@ export function Panel({ port, initialFrame }: PanelProps) {
           key={finishTrackerId}
           tracker={tracker.tracker}
           isBusy={tracker.isBusy}
+          notice={notice}
           loadProjects={tracker.loadProjects}
           onClose={handleFinishClose}
           onFinish={handleFinish}
@@ -226,15 +236,10 @@ export function Panel({ port, initialFrame }: PanelProps) {
           tracker={tracker.tracker}
           loadProjects={tracker.loadProjects}
           isBusy={tracker.isBusy}
+          notice={notice}
           onConfirm={handleDiscardConfirm}
           onClose={handleDiscardClose}
         />
-      ) : null}
-
-      {isDialogShown && stripError ? (
-        <p className='dialog-error' role='alert'>
-          {stripError}
-        </p>
       ) : null}
     </>
   );
@@ -327,7 +332,7 @@ function StripBody({
     return (
       <>
         <p className='status'>{content.fab.loginHint}</p>
-        <button className='login' type='button' onClick={onLogin}>
+        <button className='login' type='button' data-harmless onClick={onLogin}>
           {content.fab.login}
         </button>
       </>
@@ -356,7 +361,7 @@ function StripBody({
       <>
         <p className='status'>{content.fab.loadFailed}</p>
         <div className='controls'>
-          <button type='button' className='primary-action' onClick={onRetry}>
+          <button type='button' className='primary-action' data-harmless onClick={onRetry}>
             {content.fab.retry}
           </button>
         </div>
@@ -443,7 +448,7 @@ function ActiveTrackerStrip({ tracker, isBusy, onPauseResume, onStop, onDiscard,
   );
 }
 
-function DiscardConfirm({ tracker, loadProjects, isBusy, onConfirm, onClose }: DiscardConfirmProps) {
+function DiscardConfirm({ tracker, loadProjects, isBusy, notice, onConfirm, onClose }: DiscardConfirmProps) {
   const isRunning = tracker.liveStatus === 'start';
   const now = useNow(isRunning);
   const elapsedSeconds = getLiveElapsedSeconds(tracker, now);
@@ -464,6 +469,7 @@ function DiscardConfirm({ tracker, loadProjects, isBusy, onConfirm, onClose }: D
       confirmLabel={content.liveWidget.discardDialog.confirmButton}
       cancelLabel={content.liveWidget.discardDialog.cancelButton}
       isBusy={isBusy}
+      notice={notice}
       onConfirm={onConfirm}
       onClose={onClose}
     />
@@ -676,6 +682,7 @@ interface DiscardConfirmProps {
   tracker: Tracker;
   loadProjects: () => Promise<TrackerProject[]>;
   isBusy: boolean;
+  notice: string | null;
   onConfirm: () => void;
   onClose: () => void;
 }

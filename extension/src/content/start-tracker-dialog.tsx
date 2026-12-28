@@ -6,12 +6,13 @@ import { DialogFooter, DialogForm, DialogShell } from './dialog-shell';
 
 interface StartTrackerDialogProps {
   isBusy: boolean;
+  notice?: string | null;
   loadProjects: () => Promise<TrackerProject[]>;
   onClose: () => void;
   onStart: (input: StartLiveTrackerInput) => Promise<boolean>;
 }
 
-export function StartTrackerDialog({ isBusy, loadProjects, onClose, onStart }: StartTrackerDialogProps) {
+export function StartTrackerDialog({ isBusy, notice, loadProjects, onClose, onStart }: StartTrackerDialogProps) {
   const [projects, setProjects] = useState<TrackerProject[]>([]);
   const [isLoadingProjects, setIsLoadingProjects] = useState(true);
   const [projectsError, setProjectsError] = useState<string | null>(null);
@@ -102,7 +103,13 @@ export function StartTrackerDialog({ isBusy, loadProjects, onClose, onStart }: S
       : content.projectSelect.placeholder;
 
   return (
-    <DialogShell title={content.startDialog.title} description={content.startDialog.description} isBusy={isBusy} onClose={onClose}>
+    <DialogShell
+      title={content.startDialog.title}
+      description={content.startDialog.description}
+      isBusy={isBusy}
+      notice={notice}
+      onClose={onClose}
+    >
       <DialogForm onSubmit={handleFormSubmit}>
         <label className='field'>
           <span>{content.startDialog.projectLabel}</span>
@@ -137,7 +144,7 @@ export function StartTrackerDialog({ isBusy, loadProjects, onClose, onStart }: S
         </label>
 
         <DialogFooter>
-          <button type='button' className='dialog-secondary' disabled={isBusy} onClick={handleCancelClick}>
+          <button type='button' className='dialog-secondary' data-harmless disabled={isBusy} onClick={handleCancelClick}>
             {content.startDialog.cancelButton}
           </button>
           <button type='submit' className='dialog-primary' disabled={isBusy || projects.length === 0}>

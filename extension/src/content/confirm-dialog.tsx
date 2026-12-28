@@ -6,11 +6,12 @@ interface ConfirmDialogProps {
   confirmLabel: string;
   cancelLabel: string;
   isBusy: boolean;
+  notice?: string | null;
   onConfirm: () => void;
   onClose: () => void;
 }
 
-export function ConfirmDialog({ title, description, confirmLabel, cancelLabel, isBusy, onConfirm, onClose }: ConfirmDialogProps) {
+export function ConfirmDialog({ title, description, confirmLabel, cancelLabel, isBusy, notice, onConfirm, onClose }: ConfirmDialogProps) {
   function handleCancelClick() {
     if (!isBusy) {
       onClose();
@@ -22,9 +23,9 @@ export function ConfirmDialog({ title, description, confirmLabel, cancelLabel, i
   }
 
   return (
-    <DialogShell title={title} description={description} isBusy={isBusy} onClose={onClose}>
+    <DialogShell title={title} description={description} isBusy={isBusy} notice={notice} onClose={onClose}>
       <DialogFooter>
-        <button type='button' className='dialog-secondary' disabled={isBusy} onClick={handleCancelClick}>
+        <button type='button' className='dialog-secondary' data-harmless disabled={isBusy} onClick={handleCancelClick}>
           {cancelLabel}
         </button>
         <button type='button' className='dialog-danger' disabled={isBusy} onClick={handleConfirmClick}>

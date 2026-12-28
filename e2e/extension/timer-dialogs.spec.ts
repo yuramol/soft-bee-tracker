@@ -4,7 +4,7 @@ import { extensionMessages } from '../../extension/src/shared/messages';
 import content from '../../extension/src/ui/content.json';
 import { SITE_ORIGIN } from './environment';
 import { expect, test } from './fixtures';
-import { openPanel, settlePanel } from './floating-button';
+import { openPanel, settlePanel, waitForCover } from './floating-button';
 
 const FIRST_PROJECT = 'First project';
 const SECOND_PROJECT = 'Second project';
@@ -100,6 +100,10 @@ async function openDialog(view: View, action: DialogAction): Promise<Locator> {
 
   const dialog = view.getByRole('dialog');
   await expect(dialog).toBeVisible();
+
+  if ('parentFrame' in view) {
+    await waitForCover(view, 'clear');
+  }
 
   return dialog;
 }

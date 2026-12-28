@@ -343,20 +343,17 @@ body {
   box-shadow: 0 24px 64px rgb(27 28 35 / 28%);
 }
 
-.dialog-error {
-  position: fixed;
-  bottom: 24px;
-  left: 50%;
-  z-index: 21;
-  max-width: calc(100vw - 48px);
-  margin: 0;
+/* Sticks to the bottom, so it is seen even when the dialog scrolls. */
+.dialog-notice {
+  position: sticky;
+  bottom: 0;
+  margin: 14px 0 0;
   padding: 10px 14px;
   border-radius: 12px;
   background: #fff1f2;
   color: #991b1b;
   font-size: 13px;
   font-weight: 600;
-  transform: translateX(-50%);
 }
 
 .dialog-header {

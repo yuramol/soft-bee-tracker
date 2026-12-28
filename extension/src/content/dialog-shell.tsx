@@ -4,11 +4,13 @@ interface DialogShellProps {
   title: string;
   description: string;
   isBusy?: boolean;
+  // shown inside the dialog. anything drawn over it would count as covering it (useCoverGuard)
+  notice?: string | null;
   onClose: () => void;
   children: ReactNode;
 }
 
-export function DialogShell({ title, description, isBusy = false, onClose, children }: DialogShellProps) {
+export function DialogShell({ title, description, isBusy = false, notice = null, onClose, children }: DialogShellProps) {
   function handleBackdropClick() {
     if (!isBusy) {
       onClose();
@@ -34,6 +36,11 @@ export function DialogShell({ title, description, isBusy = false, onClose, child
           <p id='soft-bee-dialog-description'>{description}</p>
         </header>
         {children}
+        {notice ? (
+          <p className='dialog-notice' role='alert'>
+            {notice}
+          </p>
+        ) : null}
       </div>
     </div>
   );

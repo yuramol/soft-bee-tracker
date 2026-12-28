@@ -35,8 +35,8 @@ export async function openPanel(page: Page): Promise<Frame> {
 }
 
 /**
- * Waits until the panel stops moving. It resizes when the timer and the project name arrive,
- * and Playwright would click where a button was a moment earlier.
+ * Waits until the panel stops moving and accepts clicks. It resizes when the timer and the project
+ * name arrive, and Playwright would click where a button was a moment earlier.
  */
 export async function settlePanel(panel: Frame): Promise<void> {
   const strip = panel.getByRole('region', { name: content.fab.region });
@@ -50,6 +50,13 @@ export async function settlePanel(panel: Frame): Promise<void> {
     expect(isSame).toBe(true);
     expect(await strip.evaluate((element) => window.innerWidth === Math.ceil(element.getBoundingClientRect().width))).toBe(true);
   }).toPass({ intervals: [200], timeout: 10_000 });
+
+  await waitForCover(panel, 'clear');
+}
+
+/** useCoverGuard publishes on the panel's root element whether something covers the panel. */
+export async function waitForCover(panel: Frame, status: 'clear' | 'covered'): Promise<void> {
+  await expect(panel.locator('html')).toHaveAttribute('data-cover', status);
 }
 
 export function findPanel(page: Page): Frame | undefined {

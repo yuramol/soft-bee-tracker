@@ -8,12 +8,13 @@ import { DialogFooter, DialogForm, DialogShell } from './dialog-shell';
 interface FinishTrackerDialogProps {
   tracker: Tracker;
   isBusy: boolean;
+  notice?: string | null;
   loadProjects: () => Promise<TrackerProject[]>;
   onClose: () => void;
   onFinish: (entry: CreateTrackerInput) => Promise<boolean>;
 }
 
-export function FinishTrackerDialog({ tracker, isBusy, loadProjects, onClose, onFinish }: FinishTrackerDialogProps) {
+export function FinishTrackerDialog({ tracker, isBusy, notice, loadProjects, onClose, onFinish }: FinishTrackerDialogProps) {
   const defaults = buildDefaults(tracker);
   const [projects, setProjects] = useState<TrackerProject[]>([]);
   const [isLoadingProjects, setIsLoadingProjects] = useState(true);
@@ -125,7 +126,13 @@ export function FinishTrackerDialog({ tracker, isBusy, loadProjects, onClose, on
       : content.projectSelect.placeholder;
 
   return (
-    <DialogShell title={content.finishDialog.title} description={content.finishDialog.description} isBusy={isBusy} onClose={onClose}>
+    <DialogShell
+      title={content.finishDialog.title}
+      description={content.finishDialog.description}
+      isBusy={isBusy}
+      notice={notice}
+      onClose={onClose}
+    >
       <DialogForm onSubmit={handleFormSubmit}>
         <label className='field'>
           <span>{content.finishDialog.projectLabel}</span>
@@ -182,7 +189,7 @@ export function FinishTrackerDialog({ tracker, isBusy, loadProjects, onClose, on
         </label>
 
         <DialogFooter>
-          <button type='button' className='dialog-secondary' disabled={isBusy} onClick={handleCancelClick}>
+          <button type='button' className='dialog-secondary' data-harmless disabled={isBusy} onClick={handleCancelClick}>
             {content.finishDialog.cancelButton}
           </button>
           <button type='submit' className='dialog-primary' disabled={isBusy || projects.length === 0}>
