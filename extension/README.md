@@ -36,11 +36,24 @@ yarn workspace soft-bee-tracker-extension build:dev
 
 Rebuild and click **Reload** on the extension card after changing `.env` / `.env.dev` or the extension source. `yarn workspace soft-bee-tracker-extension dev` rebuilds while you work; load the same `dist` folder.
 
+## Isolation from websites
+
+The floating button runs inside pages that may be hostile, so it is split in two:
+
+- **Button** (`src/content`): sits in a closed shadow root that ignores events made by scripts. It shows no names or projects.
+- **Panel** (`src/panel`): the strip and its dialogs run in an iframe on the extension's own origin. A website can't read it, click in it with a script, or see what is typed there.
+
+Any website can embed the panel page, so it stays empty until the content script confirms a one-time token that only its own iframe receives. Keep account and timer data out of `src/content`.
+
+Content scripts share a process with the website, so the worker trusts them the least. They get two flags (signed out, tracking) and every other request from them is refused. The extension session in `chrome.storage.local` is closed to them, so the button keeps its position and visibility in `chrome.storage.sync`.
+
+A website can still remove or cover the button, or draw a fake one.
+
 ## Session
 
 The site keeps its refresh token in its own cookies. `/extension/auth` asks the server for a one-time sign-in hash, and the extension exchanges that for a separate session in `chrome.storage.local`. Each side refreshes its own token.
 
-**Log out** in the popup revokes only the extension session. Signing out on the website does not sign the extension out, and the other way around.
+**Log out** in the popup revokes only the extension session. Inside the extension only the popup can log out; the site can also ask for it, which is how `/extension/auth` signs out a refused agent. Signing out on the website does not sign the extension out, and the other way around.
 
 Agent accounts can't use the extension. `/extension/auth` refuses an agent and signs the extension out, and the extension drops an agent session if it ever holds one.
 

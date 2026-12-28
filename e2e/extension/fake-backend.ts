@@ -33,6 +33,14 @@ export async function startFakeBackend(): Promise<FakeBackend> {
         response.setHeader('content-type', 'text/html');
         response.end('<!doctype html><title>Any site</title><h1>Any site</h1>');
         return;
+      // Sites with the strictest embedding rules. The panel has to open there too.
+      case '/strict':
+        response.setHeader('content-type', 'text/html');
+        response.setHeader('content-security-policy', "default-src 'none'");
+        response.setHeader('cross-origin-opener-policy', 'same-origin');
+        response.setHeader('cross-origin-embedder-policy', 'require-corp');
+        response.end('<!doctype html><title>Strict site</title><h1>Strict site</h1>');
+        return;
       case '/auth/v1/user':
         sendJson(response, 200, buildAuthUser());
         return;

@@ -36,7 +36,8 @@
     "retry": "Try again",
     "misconfigured": "Extension is not configured.",
     "hide": "Hide",
-    "hideHint": "Show it again from the extension menu."
+    "hideHint": "Show it again from the extension menu.",
+    "blocked": "This page blocks the tracker. Open it from the extension menu."
   },
   "fallbackProjectName": "Project",
   "projectSelect": {

@@ -1,9 +1,10 @@
-import type { Locator, Page } from '@playwright/test';
+import type { Frame, Locator, Page } from '@playwright/test';
 
 import { extensionMessages } from '../../extension/src/shared/messages';
 import content from '../../extension/src/ui/content.json';
 import { SITE_ORIGIN } from './environment';
 import { expect, test } from './fixtures';
+import { openPanel, settlePanel } from './floating-button';
 
 const FIRST_PROJECT = 'First project';
 const SECOND_PROJECT = 'Second project';
@@ -23,27 +24,27 @@ for (const surface of SURFACES) {
     test.describe(`${surface.name}: ${action.name} dialog`, () => {
       test('acts on the active timer', async ({ backend, page, popupUrl }) => {
         const timerId = backend.startTimer(FIRST_PROJECT);
-        await surface.open(page, popupUrl);
-        const dialog = await openDialog(page, action);
+        const view = await surface.open(page, popupUrl);
+        const dialog = await openDialog(view, action);
 
         await confirm(dialog, action);
 
         await expect(dialog).toHaveCount(0);
-        await expect(page.getByText(content.fab.notTracking)).toBeVisible();
+        await expect(view.getByText(content.fab.notTracking)).toBeVisible();
         expect(backend.mutations).toEqual([expect.objectContaining({ action: action.mutation, timerId })]);
         expect(backend.getActiveTimerId()).toBeNull();
       });
 
       test('never touches a timer that replaced the one it was opened for', async ({ backend, page, popupUrl }) => {
         const firstTimerId = backend.startTimer(FIRST_PROJECT);
-        await surface.open(page, popupUrl);
-        const dialog = await openDialog(page, action);
+        const view = await surface.open(page, popupUrl);
+        const dialog = await openDialog(view, action);
 
         // The extension has not noticed the new timer yet.
         const secondTimerId = backend.startTimer(SECOND_PROJECT);
         await confirm(dialog, action);
 
-        await expect(page.getByText(extensionMessages.trackerNotActive)).toBeVisible();
+        await expect(view.getByText(extensionMessages.trackerNotActive)).toBeVisible();
         await expect(dialog).toHaveCount(0);
         expect(backend.mutations).toEqual([expect.objectContaining({ action: action.mutation, timerId: firstTimerId })]);
         expect(backend.getActiveTimerId()).toBe(secondTimerId);
@@ -51,48 +52,53 @@ for (const surface of SURFACES) {
 
       test('closes when another timer takes over', async ({ backend, page, popupUrl }) => {
         backend.startTimer(FIRST_PROJECT);
-        await surface.open(page, popupUrl);
-        const dialog = await openDialog(page, action);
+        const view = await surface.open(page, popupUrl);
+        const dialog = await openDialog(view, action);
 
         backend.startTimer(SECOND_PROJECT);
-        await refocusUntil(page, () => expect(dialog).toHaveCount(0, { timeout: 500 }));
+        await refocusUntil(view, () => expect(dialog).toHaveCount(0, { timeout: 500 }));
 
-        await expect(liveProject(page, SECOND_PROJECT)).toBeVisible();
+        await expect(liveProject(view, SECOND_PROJECT)).toBeVisible();
         expect(backend.mutations).toEqual([]);
       });
 
       test('does not reappear for a later timer', async ({ backend, page, popupUrl }) => {
         backend.startTimer(FIRST_PROJECT);
-        await surface.open(page, popupUrl);
-        const dialog = await openDialog(page, action);
+        const view = await surface.open(page, popupUrl);
+        const dialog = await openDialog(view, action);
 
         backend.endTimer();
-        await refocusUntil(page, () => expect(page.getByText(content.fab.notTracking)).toBeVisible({ timeout: 500 }));
+        await refocusUntil(view, () => expect(view.getByText(content.fab.notTracking)).toBeVisible({ timeout: 500 }));
         await expect(dialog).toHaveCount(0);
 
         backend.startTimer(SECOND_PROJECT);
-        await refocusUntil(page, () => expect(liveProject(page, SECOND_PROJECT)).toBeVisible({ timeout: 500 }));
+        await refocusUntil(view, () => expect(liveProject(view, SECOND_PROJECT)).toBeVisible({ timeout: 500 }));
         await expect(dialog).toHaveCount(0);
       });
     });
   }
 }
 
-async function openFloatingButton(page: Page) {
+async function openFloatingButton(page: Page): Promise<View> {
   await page.goto(SITE_ORIGIN);
-  // The button pulses while a timer runs, so it never counts as stable for a normal click.
-  await page.getByRole('button', { name: content.fab.open }).click({ force: true });
+  return openPanel(page);
 }
 
-async function openPopup(page: Page, popupUrl: string) {
+async function openPopup(page: Page, popupUrl: string): Promise<View> {
   await page.goto(popupUrl);
+  return page;
 }
 
-async function openDialog(page: Page, action: DialogAction): Promise<Locator> {
-  await expect(liveProject(page, FIRST_PROJECT)).toBeVisible();
-  await page.getByRole('button', { name: action.openLabel }).click();
+async function openDialog(view: View, action: DialogAction): Promise<Locator> {
+  await expect(liveProject(view, FIRST_PROJECT)).toBeVisible();
 
-  const dialog = page.getByRole('dialog');
+  if ('parentFrame' in view) {
+    await settlePanel(view);
+  }
+
+  await view.getByRole('button', { name: action.openLabel }).click();
+
+  const dialog = view.getByRole('dialog');
   await expect(dialog).toBeVisible();
 
   return dialog;
@@ -106,23 +112,26 @@ async function confirm(dialog: Locator, action: DialogAction) {
  * The extension refetches the timer when its window gains focus. A focus that lands during
  * another refetch is ignored, so repeat it until the page shows the new state.
  */
-async function refocusUntil(page: Page, assertion: () => Promise<void>) {
+async function refocusUntil(view: View, assertion: () => Promise<void>) {
   await expect(async () => {
-    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await view.evaluate(() => window.dispatchEvent(new Event('focus')));
     await assertion();
   }).toPass({ timeout: 10_000 });
 }
 
-function liveProject(page: Page, projectName: string): Locator {
-  return page
+function liveProject(view: View, projectName: string): Locator {
+  return view
     .getByRole('region', { name: content.fab.region })
-    .or(page.getByRole('region', { name: content.liveWidget.label }))
+    .or(view.getByRole('region', { name: content.liveWidget.label }))
     .getByText(projectName, { exact: true });
 }
 
+// The floating button shows the tracker in an iframe, the popup in the page itself.
+type View = Frame | Page;
+
 interface Surface {
   name: string;
-  open: (page: Page, popupUrl: string) => Promise<void>;
+  open: (page: Page, popupUrl: string) => Promise<View>;
   discardLabel: string;
 }
 

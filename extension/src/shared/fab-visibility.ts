@@ -1,27 +1,27 @@
-const STORAGE_KEY = 'soft-bee-fab-visible';
+import { FAB_SETTINGS_AREA, FAB_VISIBLE_KEY, fabSettings } from './fab-settings';
 
 /** Missing storage means visible, so existing installs keep the button. */
 export async function loadFabVisible(): Promise<boolean> {
   try {
-    const stored = await chrome.storage.local.get(STORAGE_KEY);
-    return stored[STORAGE_KEY] !== false;
+    const stored = await fabSettings().get(FAB_VISIBLE_KEY);
+    return stored[FAB_VISIBLE_KEY] !== false;
   } catch {
     return true;
   }
 }
 
 export async function saveFabVisible(visible: boolean): Promise<void> {
-  await chrome.storage.local.set({ [STORAGE_KEY]: visible });
+  await fabSettings().set({ [FAB_VISIBLE_KEY]: visible });
 }
 
-/** Sync the preference when another tab, the popup, or this page updates chrome.storage.local. */
+/** Sync the preference when another tab, the popup, or this page updates it. */
 export function subscribeFabVisible(onChange: (visible: boolean) => void): () => void {
   function handleChange(changes: Record<string, chrome.storage.StorageChange>, areaName: string) {
-    if (areaName !== 'local' || !changes[STORAGE_KEY]) {
+    if (areaName !== FAB_SETTINGS_AREA || !changes[FAB_VISIBLE_KEY]) {
       return;
     }
 
-    onChange(changes[STORAGE_KEY].newValue !== false);
+    onChange(changes[FAB_VISIBLE_KEY].newValue !== false);
   }
 
   chrome.storage.onChanged.addListener(handleChange);

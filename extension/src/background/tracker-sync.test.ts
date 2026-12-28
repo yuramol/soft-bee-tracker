@@ -14,6 +14,9 @@ const { auth, from, rpc } = vi.hoisted(() => ({
 
 vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ auth, from, rpc }) }));
 
+const EXTENSION_ORIGIN = 'chrome-extension://soft-bee';
+const POPUP = { id: 'soft-bee', origin: EXTENSION_ORIGIN, url: `${EXTENSION_ORIGIN}/src/popup/index.html` };
+const CONTENT_SCRIPT = { id: 'soft-bee', origin: 'https://site.test', url: 'https://site.test/' };
 const SESSION: SessionStub = { access_token: 'header.e30.signature', user: { id: 'user-1', email: 'ada@softbee.dev' } };
 const OFFLINE = { message: 'TypeError: Failed to fetch' };
 const RUNNING = buildRow({ live_status: 'start' });
@@ -93,6 +96,36 @@ describe('tracker updates from the background worker', () => {
     });
   });
 
+  describe('messages to tabs', () => {
+    it('carry two flags and nothing about the timer or the user', async () => {
+      const { send, tabMessages } = await startWorker();
+      expect(tabMessages.at(-1)).toEqual({ type: 'BUTTON_STATE_CHANGED', state: { isSignedOut: false, isTracking: true } });
+
+      rpc.mockResolvedValue({ data: RUNNING, error: null });
+      await send({ type: 'DISCARD_LIVE_TRACKER', trackerId: RUNNING.id });
+
+      expect(tabMessages.at(-1)).toEqual({ type: 'BUTTON_STATE_CHANGED', state: { isSignedOut: false, isTracking: false } });
+      expect(tabMessages.every((message) => message.type === 'BUTTON_STATE_CHANGED')).toBe(true);
+    });
+
+    it('do not claim there is no timer before one was read', async () => {
+      activeRow = { data: null, error: OFFLINE };
+      const { send } = await startWorker();
+
+      await expect(send({ type: 'GET_BUTTON_STATE' }, CONTENT_SCRIPT)).resolves.toMatchObject({
+        state: { isSignedOut: false, isTracking: null }
+      });
+    });
+  });
+
+  it('refuses timer commands from a content script', async () => {
+    const { send } = await startWorker();
+
+    await expect(send({ type: 'DISCARD_LIVE_TRACKER', trackerId: RUNNING.id }, CONTENT_SCRIPT)).resolves.toMatchObject({ ok: false });
+
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
   describe('when the network fails', () => {
     it('keeps the running timer when a mutation and the follow-up read both fail', async () => {
       const { broadcasts, send } = await startWorker();
@@ -164,11 +197,14 @@ async function startWorker(): Promise<Worker> {
   const onAlarm = vi.fn();
   const event = { addListener: vi.fn() };
   const broadcasts: Broadcast[] = [];
+  const tabMessages: Broadcast[] = [];
 
   auth.onAuthStateChange.mockClear();
   vi.resetModules();
   vi.stubGlobal('chrome', {
     runtime: {
+      id: 'soft-bee',
+      getURL: (path: string) => `${EXTENSION_ORIGIN}/${path}`,
       onInstalled: event,
       onStartup: event,
       onMessage: { addListener: onMessage },
@@ -179,8 +215,20 @@ async function startWorker(): Promise<Worker> {
       })
     },
     alarms: { onAlarm: { addListener: onAlarm }, create: vi.fn().mockResolvedValue(undefined) },
-    storage: { local: { get: vi.fn().mockResolvedValue({}), remove: vi.fn().mockResolvedValue(undefined) } },
-    tabs: { query: vi.fn().mockResolvedValue([]) }
+    storage: {
+      local: {
+        get: vi.fn().mockResolvedValue({}),
+        remove: vi.fn().mockResolvedValue(undefined),
+        setAccessLevel: vi.fn().mockResolvedValue(undefined)
+      }
+    },
+    tabs: {
+      query: vi.fn().mockResolvedValue([{ id: 1 }]),
+      sendMessage: vi.fn((_tabId: number, message: Broadcast) => {
+        tabMessages.push(message);
+        return Promise.resolve();
+      })
+    }
   });
 
   await import('./index');
@@ -191,7 +239,8 @@ async function startWorker(): Promise<Worker> {
 
   return {
     broadcasts,
-    send: (message) => new Promise((resolve) => listener(message, {}, resolve)),
+    tabMessages,
+    send: (message, sender = POPUP) => new Promise((resolve) => listener(message, sender, resolve)),
     changeAuth: auth.onAuthStateChange.mock.calls[0][0] as Worker['changeAuth'],
     poll: async () => {
       handleAlarm({ name: 'soft-bee-poll-tracker' });
@@ -258,8 +307,10 @@ function buildRow(overrides: Partial<TrackerRow>): TrackerRow {
 type MessageListener = (message: object, sender: object, sendResponse: (response: unknown) => void) => boolean;
 
 interface Worker {
+  // what the popup and the panel receive
   broadcasts: Broadcast[];
-  send: (message: object) => Promise<unknown>;
+  tabMessages: Broadcast[];
+  send: (message: object, sender?: object) => Promise<unknown>;
   changeAuth: (event: string, session: SessionStub | null) => void;
   poll: () => Promise<void>;
 }

@@ -60,7 +60,14 @@ export interface DiscardLiveTrackerRequest {
   trackerId: string;
 }
 
+export interface GetButtonStateRequest {
+  type: 'GET_BUTTON_STATE';
+  // same meaning as in GetAuthStateRequest
+  verify?: boolean;
+}
+
 export type ExtensionRequest =
+  | GetButtonStateRequest
   | GetAuthStateRequest
   | StoreSessionRequest
   | ClearSessionRequest
@@ -73,7 +80,8 @@ export type ExtensionRequest =
   | FinishLiveTrackerRequest
   | DiscardLiveTrackerRequest;
 
-// Popup and content scripts share this channel. A sign-in hash is not one of them.
+// The popup, the panel and content scripts share this channel; isRequestAllowed decides who may send what.
+// A sign-in hash is never sent here.
 export type InternalExtensionRequest = Exclude<ExtensionRequest, StoreSessionRequest>;
 
 export interface AuthStateChangedMessage {
@@ -89,6 +97,18 @@ export interface TrackerStateChangedMessage {
   revision: number;
 }
 
+/** What a tab may know: enough to draw the button. null means the worker can't tell right now. */
+export interface ButtonState {
+  isSignedOut: boolean | null;
+  isTracking: boolean | null;
+}
+
+export interface ButtonStateChangedMessage {
+  type: 'BUTTON_STATE_CHANGED';
+  state: ButtonState;
+}
+
+// Sent to the popup and the panel only. Tabs get ButtonStateChangedMessage.
 export type ExtensionBroadcast = AuthStateChangedMessage | TrackerStateChangedMessage;
 
 export interface AuthSuccessResponse {
@@ -112,12 +132,23 @@ export interface ProjectsSuccessResponse {
   projects: TrackerProject[];
 }
 
+export interface ButtonSuccessResponse {
+  ok: true;
+  kind: 'button';
+  state: ButtonState;
+}
+
 export interface ExtensionFailure {
   ok: false;
   message: string;
 }
 
-export type ExtensionResponse = AuthSuccessResponse | TrackerSuccessResponse | ProjectsSuccessResponse | ExtensionFailure;
+export type ExtensionResponse =
+  | AuthSuccessResponse
+  | TrackerSuccessResponse
+  | ProjectsSuccessResponse
+  | ButtonSuccessResponse
+  | ExtensionFailure;
 
 export interface ExtensionConfig {
   url: string;

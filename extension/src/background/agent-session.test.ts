@@ -20,6 +20,9 @@ const APP_ORIGIN = 'http://localhost:3000';
 const TOKEN_HASH = 'extension-grant-token-hash';
 const AUTH_PAGE = { url: `${APP_ORIGIN}/login`, origin: APP_ORIGIN, frameId: 0, tab: { url: `${APP_ORIGIN}/extension/auth` } };
 
+const EXTENSION_ORIGIN = 'chrome-extension://soft-bee';
+const POPUP = { id: 'soft-bee', origin: EXTENSION_ORIGIN, url: `${EXTENSION_ORIGIN}/src/popup/index.html` };
+
 const AGENT_SESSION = buildSession({ sub: 'bot-1', bot_owner_id: 'user-1' });
 const USER_SESSION = buildSession({ sub: 'user-1' });
 
@@ -70,7 +73,7 @@ describe('agent sessions in the background worker', () => {
     const { internal } = await loadBackground();
     stored = AGENT_SESSION;
 
-    const response = await send(internal, { type: 'GET_AUTH_STATE', verify }, {});
+    const response = await send(internal, { type: 'GET_AUTH_STATE', verify }, POPUP);
 
     expect(response).toMatchObject({ ok: true, state: { status: 'signed-out' } });
     expect(stored).toBeNull();
@@ -81,7 +84,7 @@ describe('agent sessions in the background worker', () => {
     stored = AGENT_SESSION;
     auth.signOut.mockResolvedValue({ error: { message: 'offline' } });
 
-    await expect(send(internal, { type: 'GET_AUTH_STATE', verify }, {})).resolves.toMatchObject({
+    await expect(send(internal, { type: 'GET_AUTH_STATE', verify }, POPUP)).resolves.toMatchObject({
       ok: true,
       state: { status: 'signed-out' }
     });
@@ -112,6 +115,8 @@ async function loadBackground(): Promise<{ internal: Listener; external: Listene
 
   vi.stubGlobal('chrome', {
     runtime: {
+      id: 'soft-bee',
+      getURL: (path: string) => `${EXTENSION_ORIGIN}/${path}`,
       onInstalled: event,
       onStartup: event,
       onMessage: { addListener: internal },
@@ -119,7 +124,13 @@ async function loadBackground(): Promise<{ internal: Listener; external: Listene
       sendMessage: vi.fn().mockResolvedValue(undefined)
     },
     alarms: { onAlarm: event, create: vi.fn().mockResolvedValue(undefined) },
-    storage: { local: { get: vi.fn().mockResolvedValue({}), remove: vi.fn().mockResolvedValue(undefined) } },
+    storage: {
+      local: {
+        get: vi.fn().mockResolvedValue({}),
+        remove: vi.fn().mockResolvedValue(undefined),
+        setAccessLevel: vi.fn().mockResolvedValue(undefined)
+      }
+    },
     tabs: { query: vi.fn().mockResolvedValue([]), create: vi.fn().mockResolvedValue(undefined) }
   });
 

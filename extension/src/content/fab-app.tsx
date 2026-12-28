@@ -1,17 +1,8 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 
 import { LOGO_MARK_PATH } from '../../../src/assets/icons/logo-mark';
-import { formatDuration, formatStopwatch, formatText, formatTimerLabel, getLiveElapsedSeconds } from '../lib/live-tracker';
-import { HOST_ID } from '../messaging/bridge';
-import { signedInLabel } from '../shared/display-name';
-import { saveFabVisible } from '../shared/fab-visibility';
-import type { CreateTrackerInput, StartLiveTrackerInput, Tracker, TrackerProject } from '../shared/tracker';
-import type { AuthState } from '../shared/types';
+import type { PanelLayout } from '../messaging/panel';
 import content from '../ui/content.json';
-import { useAuthController } from '../ui/use-auth-controller';
-import { useNow } from '../ui/use-now';
-import { useTrackerController } from '../ui/use-tracker-controller';
-import { ConfirmDialog } from './confirm-dialog';
 import {
   applyFabPosition,
   clampFabPosition,
@@ -19,48 +10,38 @@ import {
   defaultFabPosition,
   fromFabAnchor,
   loadFabAnchor,
+  placePanel,
   saveFabPosition,
   subscribeFabAnchor,
   toFabAnchor,
   type FabPosition,
   type FabPositionAnchor
 } from './fab-position';
-import { FinishTrackerDialog } from './finish-tracker-dialog';
-import { StartTrackerDialog } from './start-tracker-dialog';
+import { PanelFrame } from './panel-frame';
+import { useButtonState } from './use-button-state';
 
-const STRIP_ID = 'soft-bee-tracker-strip';
-const HIDE_NOTE_ID = 'soft-bee-tracker-hide-note';
+const PANEL_ID = 'soft-bee-tracker-panel';
 const DRAG_THRESHOLD_PX = 6;
 
-export function FabApp() {
-  const { state, error: authError, login } = useAuthController({ verify: true });
-  const isSignedIn = state?.status === 'signed-in';
-  const tracker = useTrackerController(Boolean(isSignedIn));
+interface FabAppProps {
+  host: HTMLElement;
+}
+
+export function FabApp({ host }: FabAppProps) {
+  const { isSignedOut, isTracking } = useButtonState();
   const [isOpen, setIsOpen] = useState(false);
   const [position, setPosition] = useState<FabPosition>(defaultFabPosition);
   const [isDragging, setIsDragging] = useState(false);
-  const [isStartOpen, setIsStartOpen] = useState(false);
-  // the timer each dialog was opened for; null while that dialog is closed
-  const [finishTrackerId, setFinishTrackerId] = useState<string | null>(null);
-  const [discardTrackerId, setDiscardTrackerId] = useState<string | null>(null);
+  const [panelKind, setPanelKind] = useState<PanelLayout['kind']>('strip');
   const dragRef = useRef<DragSession | null>(null);
   const positionRef = useRef(position);
   const anchorRef = useRef<FabPositionAnchor>(defaultFabAnchor());
-  const isSignedOut = state?.status === 'signed-out';
   const dockSide = position.left < window.innerWidth / 2 ? 'start' : 'end';
-  const stripError = authError ?? tracker.error;
-  const activeTrackerId = tracker.tracker?.id ?? null;
-  const isFinishOpen = finishTrackerId !== null;
-  const isDiscardOpen = discardTrackerId !== null;
 
-  // close the dialog once its timer is gone. only hiding it would bring it back for a later timer
-  if (finishTrackerId !== null && finishTrackerId !== activeTrackerId) {
-    setFinishTrackerId(null);
-  }
-
-  if (discardTrackerId !== null && discardTrackerId !== activeTrackerId) {
-    setDiscardTrackerId(null);
-  }
+  const handlePanelClose = useCallback(() => {
+    setIsOpen(false);
+    setPanelKind('strip');
+  }, []);
 
   useEffect(() => {
     positionRef.current = position;
@@ -70,14 +51,13 @@ export function FabApp() {
     let isCurrent = true;
 
     function applyGlobalAnchor(anchor: FabPositionAnchor) {
-      const host = document.getElementById(HOST_ID);
-      const width = host?.offsetWidth || 52;
-      const height = host?.offsetHeight || 52;
+      const width = host.offsetWidth || 52;
+      const height = host.offsetHeight || 52;
       anchorRef.current = anchor;
       const placed = fromFabAnchor(anchor, width, height);
       positionRef.current = placed;
       setPosition(placed);
-      applyHostPosition(placed);
+      applyFabPosition(host, placed);
     }
 
     void loadFabAnchor().then((anchor) => {
@@ -100,17 +80,16 @@ export function FabApp() {
       isCurrent = false;
       unsubscribe();
     };
-  }, []);
+  }, [host]);
 
   useEffect(() => {
-    applyHostPosition(position);
-  }, [position]);
+    applyFabPosition(host, position);
+  }, [host, position]);
 
   useEffect(() => {
     function handleResize() {
-      const host = document.getElementById(HOST_ID);
-      const width = host?.offsetWidth || 52;
-      const height = host?.offsetHeight || 52;
+      const width = host.offsetWidth || 52;
+      const height = host.offsetHeight || 52;
       // Same global edge anchor on every viewport — never rewrite storage here.
       const next = fromFabAnchor(anchorRef.current, width, height);
       positionRef.current = next;
@@ -119,26 +98,24 @@ export function FabApp() {
 
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
-  }, []);
+  }, [host]);
 
   useEffect(() => {
-    if (!isOpen || isStartOpen || isFinishOpen || isDiscardOpen) {
+    if (!isOpen || panelKind === 'dialog') {
       return;
     }
 
     function handlePointerDown(event: PointerEvent) {
-      const host = document.getElementById(HOST_ID);
-
-      if (host && event.target instanceof Node && host.contains(event.target)) {
+      if (event.target instanceof Node && host.contains(event.target)) {
         return;
       }
 
-      setIsOpen(false);
+      handlePanelClose();
     }
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
-        setIsOpen(false);
+        handlePanelClose();
       }
     }
 
@@ -149,16 +126,10 @@ export function FabApp() {
       document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, isStartOpen, isFinishOpen, isDiscardOpen]);
+  }, [handlePanelClose, host, isOpen, panelKind]);
 
   function handleFabPointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
     if (event.button !== 0) {
-      return;
-    }
-
-    const host = document.getElementById(HOST_ID);
-
-    if (!host) {
       return;
     }
 
@@ -190,9 +161,8 @@ export function FabApp() {
     drag.moved = true;
     setIsDragging(true);
 
-    const host = document.getElementById(HOST_ID);
-    const width = host?.offsetWidth || 52;
-    const height = host?.offsetHeight || 52;
+    const width = host.offsetWidth || 52;
+    const height = host.offsetHeight || 52;
     const next = clampFabPosition(
       {
         left: drag.originLeft + deltaX,
@@ -221,19 +191,17 @@ export function FabApp() {
     }
 
     if (!drag.moved) {
-      const nextOpen = !isOpen;
-      setIsOpen(nextOpen);
-
-      if (nextOpen && isSignedIn) {
-        void tracker.refresh({ silent: true });
+      if (isOpen) {
+        handlePanelClose();
+      } else {
+        setIsOpen(true);
       }
 
       return;
     }
 
-    const host = document.getElementById(HOST_ID);
-    const width = host?.offsetWidth || 52;
-    const height = host?.offsetHeight || 52;
+    const width = host.offsetWidth || 52;
+    const height = host.offsetHeight || 52;
     anchorRef.current = toFabAnchor(positionRef.current, width, height);
     void saveFabPosition(positionRef.current);
   }
@@ -253,151 +221,25 @@ export function FabApp() {
     }
   }
 
-  function handleLoginClick() {
-    void login();
-  }
-
-  async function handleStartOpen() {
-    tracker.clearError();
-    const active = await tracker.refresh({ silent: true });
-
-    if (active) {
-      return;
-    }
-
-    setIsStartOpen(true);
-  }
-
-  function handleStartClose() {
-    setIsStartOpen(false);
-  }
-
-  async function handleStart(input: StartLiveTrackerInput) {
-    const active = await tracker.refresh({ silent: true });
-
-    if (active) {
-      setIsStartOpen(false);
-      return false;
-    }
-
-    return tracker.start(input);
-  }
-
-  function handlePauseResumeClick() {
-    void (async () => {
-      const active = await tracker.refresh({ silent: true });
-
-      if (!active) {
-        return;
-      }
-
-      if (active.liveStatus === 'start') {
-        await tracker.pause();
-        return;
-      }
-
-      if (active.liveStatus === 'pause') {
-        await tracker.resume();
-      }
-    })();
-  }
-
-  function handleStopClick() {
-    void (async () => {
-      tracker.clearError();
-      const active = await tracker.refresh({ silent: true });
-
-      if (!active) {
-        return;
-      }
-
-      setFinishTrackerId(active.id);
-    })();
-  }
-
-  function handleFinishClose() {
-    setFinishTrackerId(null);
-  }
-
-  async function handleFinish(entry: CreateTrackerInput) {
-    if (finishTrackerId === null) {
-      return false;
-    }
-
-    return tracker.finish({ trackerId: finishTrackerId, entry });
-  }
-
-  function handleDiscardClick() {
-    void (async () => {
-      const active = await tracker.refresh({ silent: true });
-
-      if (!active) {
-        return;
-      }
-
-      setDiscardTrackerId(active.id);
-    })();
-  }
-
-  function handleDiscardClose() {
-    setDiscardTrackerId(null);
-  }
-
-  function handleDiscardConfirm() {
-    if (discardTrackerId === null) {
-      return;
-    }
-
-    void tracker.discard(discardTrackerId).then((didDiscard) => {
-      if (didDiscard) {
-        setDiscardTrackerId(null);
-      }
-    });
-  }
-
-  function handleRetryClick() {
-    void tracker.refresh();
-  }
-
-  function handleStartOpenClick() {
-    void handleStartOpen();
-  }
-
-  function handleHideClick() {
-    void saveFabVisible(false).catch(() => {
-      // The button stays visible when extension storage rejects the write.
-    });
-  }
-
   return (
     <div className='dock' data-side={dockSide} data-dragging={isDragging ? 'true' : 'false'}>
       {isOpen ? (
-        <TrackerStrip
-          state={state}
-          error={stripError}
-          tracker={tracker.tracker}
-          isTrackerKnown={tracker.isKnown}
-          isLoadingTracker={tracker.isLoading}
-          isBusy={tracker.isBusy}
-          loadProjects={tracker.loadProjects}
-          onLogin={handleLoginClick}
-          onRetry={handleRetryClick}
-          onStart={handleStartOpenClick}
-          onPauseResume={handlePauseResumeClick}
-          onStop={handleStopClick}
-          onDiscard={handleDiscardClick}
-          onHide={handleHideClick}
+        <PanelFrame
+          id={PANEL_ID}
+          placement={placePanel(position, { width: window.innerWidth, height: window.innerHeight })}
+          onClose={handlePanelClose}
+          onLayoutKindChange={setPanelKind}
         />
       ) : null}
       <button
         className='fab'
         type='button'
         aria-expanded={isOpen}
-        aria-controls={isOpen ? STRIP_ID : undefined}
+        aria-controls={isOpen ? PANEL_ID : undefined}
         aria-label={isOpen ? content.fab.close : content.fab.open}
         data-signed-out={isSignedOut ? 'true' : 'false'}
         data-dragging={isDragging ? 'true' : 'false'}
-        data-tracking={tracker.tracker ? 'true' : 'false'}
+        data-tracking={isTracking ? 'true' : 'false'}
         data-open={isOpen ? 'true' : 'false'}
         onPointerDown={handleFabPointerDown}
         onPointerMove={handleFabPointerMove}
@@ -409,259 +251,7 @@ export function FabApp() {
         </span>
         <FabArrow />
       </button>
-
-      {isStartOpen ? (
-        <StartTrackerDialog isBusy={tracker.isBusy} loadProjects={tracker.loadProjects} onClose={handleStartClose} onStart={handleStart} />
-      ) : null}
-
-      {isFinishOpen && tracker.tracker ? (
-        <FinishTrackerDialog
-          key={finishTrackerId}
-          tracker={tracker.tracker}
-          isBusy={tracker.isBusy}
-          loadProjects={tracker.loadProjects}
-          onClose={handleFinishClose}
-          onFinish={handleFinish}
-        />
-      ) : null}
-
-      {isDiscardOpen && tracker.tracker ? (
-        <DiscardConfirm
-          tracker={tracker.tracker}
-          loadProjects={tracker.loadProjects}
-          isBusy={tracker.isBusy}
-          onConfirm={handleDiscardConfirm}
-          onClose={handleDiscardClose}
-        />
-      ) : null}
     </div>
-  );
-}
-
-function applyHostPosition(position: FabPosition) {
-  const host = document.getElementById(HOST_ID);
-
-  if (host) {
-    applyFabPosition(host, position);
-  }
-}
-
-function TrackerStrip({
-  state,
-  error,
-  tracker,
-  isTrackerKnown,
-  isLoadingTracker,
-  isBusy,
-  loadProjects,
-  onLogin,
-  onRetry,
-  onStart,
-  onPauseResume,
-  onStop,
-  onDiscard,
-  onHide
-}: TrackerStripProps) {
-  const isLive = Boolean(tracker) && state?.status === 'signed-in' && !isLoadingTracker;
-
-  return (
-    <section id={STRIP_ID} className='strip' data-mode={isLive ? 'live' : 'idle'} aria-label={content.fab.region}>
-      <div className='strip-main'>
-        <StripBody
-          state={state}
-          tracker={tracker}
-          isTrackerKnown={isTrackerKnown}
-          isLoadingTracker={isLoadingTracker}
-          isBusy={isBusy}
-          loadProjects={loadProjects}
-          onLogin={onLogin}
-          onRetry={onRetry}
-          onStart={onStart}
-          onPauseResume={onPauseResume}
-          onStop={onStop}
-          onDiscard={onDiscard}
-        />
-        <button
-          className='hide-fab'
-          type='button'
-          title={isLive ? undefined : content.fab.hideHint}
-          aria-describedby={isLive ? HIDE_NOTE_ID : undefined}
-          onClick={onHide}
-        >
-          {content.fab.hide}
-        </button>
-      </div>
-      {error ? <p className='error'>{error}</p> : null}
-    </section>
-  );
-}
-
-function StripBody({
-  state,
-  tracker,
-  isTrackerKnown,
-  isLoadingTracker,
-  isBusy,
-  loadProjects,
-  onLogin,
-  onRetry,
-  onStart,
-  onPauseResume,
-  onStop,
-  onDiscard
-}: StripBodyProps) {
-  if (state === null) {
-    return <p className='status'>{content.fab.checking}</p>;
-  }
-
-  if (state.status === 'misconfigured') {
-    return <p className='status'>{content.fab.misconfigured}</p>;
-  }
-
-  if (state.status === 'signed-out') {
-    return (
-      <>
-        <p className='status'>{content.fab.loginHint}</p>
-        <button className='login' type='button' onClick={onLogin}>
-          {content.fab.login}
-        </button>
-      </>
-    );
-  }
-
-  if (isLoadingTracker) {
-    return <p className='status'>{content.fab.loadingTracker}</p>;
-  }
-
-  if (tracker) {
-    return (
-      <ActiveTrackerStrip
-        tracker={tracker}
-        isBusy={isBusy}
-        loadProjects={loadProjects}
-        onPauseResume={onPauseResume}
-        onStop={onStop}
-        onDiscard={onDiscard}
-      />
-    );
-  }
-
-  if (!isTrackerKnown) {
-    return (
-      <>
-        <p className='status'>{content.fab.loadFailed}</p>
-        <div className='controls'>
-          <button type='button' className='primary-action' onClick={onRetry}>
-            {content.fab.retry}
-          </button>
-        </div>
-      </>
-    );
-  }
-
-  return (
-    <>
-      <div className='copy'>
-        <p className='eyebrow'>{signedInLabel(state, content.popup.signedInAs)}</p>
-        <p className='status'>{content.fab.notTracking}</p>
-      </div>
-      <div className='controls'>
-        <button type='button' className='primary-action' disabled={isBusy} onClick={onStart}>
-          {content.fab.start}
-        </button>
-      </div>
-    </>
-  );
-}
-
-function ActiveTrackerStrip({ tracker, isBusy, onPauseResume, onStop, onDiscard, loadProjects }: ActiveTrackerStripProps) {
-  const isRunning = tracker.liveStatus === 'start';
-  const now = useNow(isRunning);
-  const elapsedSeconds = getLiveElapsedSeconds(tracker, now);
-  const projectName = useProjectName(tracker.projectId, loadProjects);
-  const title = tracker.description?.trim() || projectName;
-
-  return (
-    <div className='live-card' aria-label={content.liveWidget.label}>
-      <button
-        type='button'
-        className='icon-button accent'
-        aria-label={isRunning ? content.liveWidget.pause : content.liveWidget.resume}
-        title={isRunning ? content.liveWidget.pause : content.liveWidget.resume}
-        disabled={isBusy}
-        onClick={onPauseResume}
-      >
-        {isRunning ? <PauseIcon /> : <PlayIcon />}
-      </button>
-
-      <div className='live-meta'>
-        <span className='live-project'>
-          <span className='pulse' data-running={isRunning ? 'true' : 'false'} aria-hidden='true' />
-          <span className='project' title={title}>
-            {projectName}
-          </span>
-        </span>
-        <span
-          className='timer'
-          role='timer'
-          aria-label={isRunning ? content.liveWidget.elapsed : content.liveWidget.pausedAt}
-          title={formatStopwatch(elapsedSeconds)}
-          data-running={isRunning ? 'true' : 'false'}
-        >
-          {formatTimerLabel(elapsedSeconds)}
-        </span>
-      </div>
-
-      <div className='live-actions'>
-        <button
-          type='button'
-          className='icon-button accent'
-          aria-label={content.liveWidget.stopAndSave}
-          title={content.liveWidget.stopAndSave}
-          disabled={isBusy}
-          onClick={onStop}
-        >
-          <CheckIcon />
-        </button>
-        <button
-          type='button'
-          className='icon-button danger'
-          aria-label={content.liveWidget.discardLabel}
-          title={content.fab.discard}
-          disabled={isBusy}
-          onClick={onDiscard}
-        >
-          <CloseIcon />
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function DiscardConfirm({ tracker, loadProjects, isBusy, onConfirm, onClose }: DiscardConfirmProps) {
-  const isRunning = tracker.liveStatus === 'start';
-  const now = useNow(isRunning);
-  const elapsedSeconds = getLiveElapsedSeconds(tracker, now);
-  const projectName = useProjectName(tracker.projectId, loadProjects);
-
-  const description =
-    tracker.durationMinutes > 0
-      ? formatText(content.liveWidget.discardDialog.resumedDescription, { duration: formatDuration(tracker.durationMinutes) })
-      : formatText(content.liveWidget.discardDialog.newDescription, {
-          duration: formatTimerLabel(elapsedSeconds),
-          project: projectName
-        });
-
-  return (
-    <ConfirmDialog
-      title={content.liveWidget.discardDialog.title}
-      description={description}
-      confirmLabel={content.liveWidget.discardDialog.confirmButton}
-      cancelLabel={content.liveWidget.discardDialog.cancelButton}
-      isBusy={isBusy}
-      onConfirm={onConfirm}
-      onClose={onClose}
-    />
   );
 }
 
@@ -757,91 +347,6 @@ function FabArrow() {
   );
 }
 
-function PauseIcon() {
-  return (
-    <svg width='20' height='20' viewBox='0 0 24 24' fill='currentColor' aria-hidden='true'>
-      <rect x='6' y='5' width='4' height='14' rx='1' />
-      <rect x='14' y='5' width='4' height='14' rx='1' />
-    </svg>
-  );
-}
-
-function PlayIcon() {
-  return (
-    <svg width='20' height='20' viewBox='0 0 24 24' fill='currentColor' aria-hidden='true'>
-      <path d='M8.5 5.8c0-.9 1-1.4 1.7-.9l9 5.7c.7.4.7 1.4 0 1.8l-9 5.7c-.7.5-1.7 0-1.7-.9V5.8Z' />
-    </svg>
-  );
-}
-
-function CheckIcon() {
-  return (
-    <svg
-      width='20'
-      height='20'
-      viewBox='0 0 24 24'
-      fill='none'
-      stroke='currentColor'
-      strokeWidth='2'
-      strokeLinecap='round'
-      strokeLinejoin='round'
-      aria-hidden='true'
-    >
-      <path d='M20 6 9 17l-5-5' />
-    </svg>
-  );
-}
-
-function CloseIcon() {
-  return (
-    <svg
-      width='20'
-      height='20'
-      viewBox='0 0 24 24'
-      fill='none'
-      stroke='currentColor'
-      strokeWidth='2'
-      strokeLinecap='round'
-      strokeLinejoin='round'
-      aria-hidden='true'
-    >
-      <path d='M18 6 6 18' />
-      <path d='m6 6 12 12' />
-    </svg>
-  );
-}
-
-function useProjectName(projectId: string, loadProjects: () => Promise<TrackerProject[]>): string {
-  const [projectName, setProjectName] = useState(content.fallbackProjectName);
-
-  useEffect(() => {
-    let isCurrent = true;
-
-    void loadProjects()
-      .then((projects) => {
-        if (!isCurrent) {
-          return;
-        }
-
-        const project = projects.find((item) => item.id === projectId);
-        setProjectName(project?.name ?? content.fallbackProjectName);
-      })
-      .catch(() => {
-        if (!isCurrent) {
-          return;
-        }
-
-        setProjectName(content.fallbackProjectName);
-      });
-
-    return () => {
-      isCurrent = false;
-    };
-  }, [loadProjects, projectId]);
-
-  return projectName;
-}
-
 interface DragSession {
   pointerId: number;
   startX: number;
@@ -849,53 +354,4 @@ interface DragSession {
   originLeft: number;
   originTop: number;
   moved: boolean;
-}
-
-interface TrackerStripProps {
-  state: AuthState | null;
-  error: string | null;
-  tracker: Tracker | null;
-  isTrackerKnown: boolean;
-  isLoadingTracker: boolean;
-  isBusy: boolean;
-  loadProjects: () => Promise<TrackerProject[]>;
-  onLogin: () => void;
-  onRetry: () => void;
-  onStart: () => void;
-  onPauseResume: () => void;
-  onStop: () => void;
-  onDiscard: () => void;
-  onHide: () => void;
-}
-
-interface StripBodyProps {
-  state: AuthState | null;
-  tracker: Tracker | null;
-  isTrackerKnown: boolean;
-  isLoadingTracker: boolean;
-  isBusy: boolean;
-  loadProjects: () => Promise<TrackerProject[]>;
-  onLogin: () => void;
-  onRetry: () => void;
-  onStart: () => void;
-  onPauseResume: () => void;
-  onStop: () => void;
-  onDiscard: () => void;
-}
-
-interface ActiveTrackerStripProps {
-  tracker: Tracker;
-  isBusy: boolean;
-  loadProjects: () => Promise<TrackerProject[]>;
-  onPauseResume: () => void;
-  onStop: () => void;
-  onDiscard: () => void;
-}
-
-interface DiscardConfirmProps {
-  tracker: Tracker;
-  loadProjects: () => Promise<TrackerProject[]>;
-  isBusy: boolean;
-  onConfirm: () => void;
-  onClose: () => void;
 }

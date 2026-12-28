@@ -1,13 +1,14 @@
 import { createRoot, type Root } from 'react-dom/client';
 
-import regularFont from '../../../src/assets/fonts/fixel/fixel-regular.woff2';
-import semiboldFont from '../../../src/assets/fonts/fixel/fixel-semibold.woff2';
 import { HOST_ID, SITE_FAB_SELECTOR } from '../messaging/bridge';
 import { loadFabVisible, subscribeFabVisible } from '../shared/fab-visibility';
 import styles from './fab.css?inline';
 import { FabApp } from './fab-app';
 import { applyFabPosition, defaultFabPosition } from './fab-position';
+import { blockScriptedEvents } from './scripted-events';
 
+// Kept here and not looked up by id: a site can create an element with the same id.
+let fabHost: HTMLElement | null = null;
 let reactRoot: Root | null = null;
 let syncTimer: number | null = null;
 let removalObserver: MutationObserver | null = null;
@@ -123,7 +124,8 @@ function disconnectSiteFabObserver() {
 function removeFab() {
   reactRoot?.unmount();
   reactRoot = null;
-  document.getElementById(HOST_ID)?.remove();
+  fabHost?.remove();
+  fabHost = null;
 }
 
 function ensureFab() {
@@ -132,7 +134,7 @@ function ensureFab() {
     return;
   }
 
-  if (document.getElementById(HOST_ID)) {
+  if (fabHost?.isConnected) {
     return;
   }
 
@@ -151,15 +153,18 @@ function ensureFab() {
   host.setAttribute('data-soft-bee-tracker', 'fab');
   pinHost(host);
 
-  const shadow = host.attachShadow({ mode: 'open' });
+  // Closed, so the site's scripts can't reach the button or the iframe.
+  const shadow = host.attachShadow({ mode: 'closed' });
+  blockScriptedEvents(shadow);
   const style = document.createElement('style');
-  style.textContent = `${fontFaces()}\n${styles}`;
+  style.textContent = styles;
   const mount = document.createElement('div');
   mount.className = 'mount';
   shadow.append(style, mount);
   parent.append(host);
+  fabHost = host;
   reactRoot = createRoot(mount);
-  reactRoot.render(<FabApp />);
+  reactRoot.render(<FabApp host={host} />);
 }
 
 function syncDomWatch() {
@@ -209,21 +214,6 @@ function scheduleSyncFab() {
       console.error('[soft-bee-tracker] FAB failed to sync', error);
     }
   }, 150);
-}
-
-function fontFaces(): string {
-  const regular = extensionAsset(regularFont);
-  const semibold = extensionAsset(semiboldFont);
-
-  return `@font-face{font-family:Fixel;src:url('${regular}') format('woff2');font-weight:400;font-style:normal;font-display:swap}@font-face{font-family:Fixel;src:url('${semibold}') format('woff2');font-weight:600;font-style:normal;font-display:swap}`;
-}
-
-function extensionAsset(assetPath: string): string {
-  if (assetPath.startsWith('chrome-extension://')) {
-    return assetPath;
-  }
-
-  return chrome.runtime.getURL(assetPath.replace(/^\//, ''));
 }
 
 function pinHost(host: HTMLElement) {

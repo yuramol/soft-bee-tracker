@@ -4,6 +4,8 @@ import type { Tracker, TrackerProject } from '../shared/tracker';
 import type {
   AuthState,
   AuthStateChangedMessage,
+  ButtonState,
+  ButtonStateChangedMessage,
   ExtensionBroadcast,
   ExtensionRequest,
   ExtensionResponse,
@@ -26,7 +28,7 @@ export async function sendExtensionRequest(request: InternalExtensionRequest): P
 }
 
 /**
- * Extension pages and content scripts may send tracker and auth commands.
+ * Reads a command sent inside the extension. isRequestAllowed then checks who sent it.
  * A sign-in hash is refused here. Only readExternalStoreSession accepts one,
  * and only from /extension/auth on a known origin.
  */
@@ -49,7 +51,7 @@ export function isExtensionRequest(value: unknown): value is ExtensionRequest {
     return true;
   }
 
-  if (type === 'GET_AUTH_STATE') {
+  if (type === 'GET_AUTH_STATE' || type === 'GET_BUTTON_STATE') {
     return value.verify === undefined || typeof value.verify === 'boolean';
   }
 
@@ -88,6 +90,10 @@ export function isTrackerStateChanged(value: unknown): value is TrackerStateChan
   return (value.tracker === null || isTracker(value.tracker)) && isRevision(value.revision);
 }
 
+export function isButtonStateChanged(value: unknown): value is ButtonStateChangedMessage {
+  return isRecord(value) && value.type === 'BUTTON_STATE_CHANGED' && isButtonState(value.state);
+}
+
 export function isExtensionBroadcast(value: unknown): value is ExtensionBroadcast {
   return isAuthStateChanged(value) || isTrackerStateChanged(value);
 }
@@ -107,6 +113,10 @@ export function isExtensionResponse(value: unknown): value is ExtensionResponse 
 
   if (value.kind === 'tracker') {
     return (value.tracker === null || isTracker(value.tracker)) && isRevision(value.revision);
+  }
+
+  if (value.kind === 'button') {
+    return isButtonState(value.state);
   }
 
   if (value.kind === 'projects') {
@@ -130,6 +140,14 @@ export function isAuthState(value: unknown): value is AuthState {
   }
 
   return (email === null || typeof email === 'string') && (displayName === null || typeof displayName === 'string');
+}
+
+function isButtonState(value: unknown): value is ButtonState {
+  return isRecord(value) && isFlag(value.isSignedOut) && isFlag(value.isTracking);
+}
+
+function isFlag(value: unknown): value is boolean | null {
+  return value === null || typeof value === 'boolean';
 }
 
 function isRevision(value: unknown): value is number {

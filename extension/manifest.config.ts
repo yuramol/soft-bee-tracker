@@ -1,6 +1,8 @@
 import { defineManifest } from '@crxjs/vite-plugin';
 import { loadEnv } from 'vite';
 
+import { PANEL_PATH } from './src/messaging/panel';
+
 export default defineManifest(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const appOrigin = (env.VITE_APP_ORIGIN || 'http://localhost:3000').replace(/\/$/, '');
@@ -47,6 +49,13 @@ export default defineManifest(({ mode }) => {
     externally_connectable: {
       matches: authBridgeMatches
     },
+    // The floating button embeds this page on every site. It shows nothing until our own content script confirms it.
+    web_accessible_resources: [
+      {
+        resources: [PANEL_PATH],
+        matches: ['<all_urls>']
+      }
+    ],
     content_scripts: [
       {
         matches: ['<all_urls>'],

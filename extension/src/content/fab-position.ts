@@ -1,6 +1,19 @@
+import { FAB_SETTINGS_AREA, FAB_POSITION_KEY, fabSettings } from '../shared/fab-settings';
+
 export interface FabPosition {
   left: number;
   top: number;
+}
+
+interface ViewportSize {
+  width: number;
+  height: number;
+}
+
+export interface PanelPlacement {
+  availableWidth: number;
+  /** Offsets from the button. */
+  style: { top?: number | 'auto'; right?: number; bottom?: number; left?: number };
 }
 
 export type FabEdge = 'left' | 'right' | 'top' | 'bottom';
@@ -12,11 +25,13 @@ export interface FabPositionAnchor {
   offset: number;
 }
 
-const STORAGE_KEY = 'soft-bee-fab-position';
 const FAB_WIDTH = 52;
 const FAB_HEIGHT = 52;
 const EDGE_GAP = 16;
 const DEFAULT_BOTTOM_OFFSET = 88;
+const PANEL_GAP = 8;
+// The compact strip still fits here. With less room beside the button, the panel goes above or below it.
+const MIN_PANEL_WIDTH = 220;
 
 export function defaultFabPosition(): FabPosition {
   return fromFabAnchor(defaultFabAnchor(), FAB_WIDTH, FAB_HEIGHT);
@@ -63,6 +78,28 @@ export function clampFabPosition(position: FabPosition, width: number, height: n
   return { left, top: maxTop };
 }
 
+/** Where the panel fits next to the button, and how wide it may get there. */
+export function placePanel(position: FabPosition, viewport: ViewportSize): PanelPlacement {
+  const isStart = position.left < viewport.width / 2;
+  const freeStart = position.left;
+  const freeEnd = viewport.width - position.left - FAB_WIDTH;
+  const besideWidth = (isStart ? freeEnd : freeStart) - PANEL_GAP - EDGE_GAP;
+
+  if (besideWidth >= MIN_PANEL_WIDTH) {
+    const offset = FAB_WIDTH + PANEL_GAP;
+    return { availableWidth: besideWidth, style: isStart ? { left: offset } : { right: offset } };
+  }
+
+  const offset = FAB_HEIGHT + PANEL_GAP;
+  const vertical = position.top < viewport.height / 2 ? { top: offset } : { top: 'auto' as const, bottom: offset };
+
+  return {
+    availableWidth: viewport.width - 2 * EDGE_GAP,
+    // Measured from the button, so the panel starts at the edge of the page.
+    style: { ...vertical, ...(isStart ? { left: EDGE_GAP - freeStart } : { right: EDGE_GAP - freeEnd }) }
+  };
+}
+
 export function toFabAnchor(position: FabPosition, width: number, height: number): FabPositionAnchor {
   const clamped = clampFabPosition(position, width, height);
   const minLeft = EDGE_GAP;
@@ -107,8 +144,8 @@ export function fromFabAnchor(anchor: FabPositionAnchor, width: number, height: 
 
 export async function loadFabAnchor(): Promise<FabPositionAnchor> {
   try {
-    const stored = await chrome.storage.local.get(STORAGE_KEY);
-    const value = stored[STORAGE_KEY];
+    const stored = await fabSettings().get(FAB_POSITION_KEY);
+    const value = stored[FAB_POSITION_KEY];
     const anchor = parseStoredPosition(value);
 
     if (!anchor) {
@@ -117,7 +154,7 @@ export async function loadFabAnchor(): Promise<FabPositionAnchor> {
 
     // Persist migrated edge-anchor form when an older absolute { left, top } is found.
     if (!isFabPositionAnchor(value)) {
-      await chrome.storage.local.set({ [STORAGE_KEY]: anchor });
+      await fabSettings().set({ [FAB_POSITION_KEY]: anchor });
     }
 
     return anchor;
@@ -133,20 +170,20 @@ export async function loadFabPosition(): Promise<FabPosition> {
 export async function saveFabPosition(position: FabPosition): Promise<void> {
   try {
     const anchor = toFabAnchor(position, FAB_WIDTH, FAB_HEIGHT);
-    await chrome.storage.local.set({ [STORAGE_KEY]: anchor });
+    await fabSettings().set({ [FAB_POSITION_KEY]: anchor });
   } catch {
     // Persistence is best-effort; dragging still works for the session.
   }
 }
 
-/** Sync the global edge anchor when another tab/page updates chrome.storage.local. */
+/** Sync the global edge anchor when another tab/page updates it. */
 export function subscribeFabAnchor(onChange: (anchor: FabPositionAnchor) => void): () => void {
   function handleChange(changes: Record<string, chrome.storage.StorageChange>, areaName: string) {
-    if (areaName !== 'local' || !changes[STORAGE_KEY]) {
+    if (areaName !== FAB_SETTINGS_AREA || !changes[FAB_POSITION_KEY]) {
       return;
     }
 
-    const anchor = parseStoredPosition(changes[STORAGE_KEY].newValue);
+    const anchor = parseStoredPosition(changes[FAB_POSITION_KEY].newValue);
 
     if (!anchor) {
       return;

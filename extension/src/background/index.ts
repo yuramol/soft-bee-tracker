@@ -1,15 +1,18 @@
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 
-import { forgetSharedWebsiteSession } from '../infrastructure/storage';
+import { forgetSharedWebsiteSession, moveFabSettings, protectSessionStorage } from '../infrastructure/storage';
 import { APP_ORIGINS } from '../messaging/bridge';
 import { readExternalClearSession, readExternalStoreSession } from '../messaging/external-session';
 import { readInternalRequest } from '../messaging/messaging';
+import { isRequestAllowed } from '../messaging/request-sender';
 import { extensionMessages } from '../shared/messages';
 import type { Tracker } from '../shared/tracker';
 import type {
   AuthState,
   AuthStateChangedMessage,
   AuthSuccessResponse,
+  ButtonState,
+  ButtonStateChangedMessage,
   ExtensionBroadcast,
   InternalExtensionRequest,
   ExtensionResponse,
@@ -40,6 +43,14 @@ import {
 
 const extensionAuthReady = forgetSharedWebsiteSession().catch(() => {
   // Dropping a previously copied website refresh token is best-effort.
+});
+
+void protectSessionStorage().catch((error: Error) => {
+  console.error('[soft-bee-tracker] Session storage is still open to content scripts', error);
+});
+
+void moveFabSettings().catch(() => {
+  // The button falls back to its default place. The next start retries.
 });
 
 const REFRESH_ALARM = 'soft-bee-refresh-session';
@@ -81,8 +92,28 @@ async function readVerifiedAuthState(supabase: SupabaseClient): Promise<AuthStat
   return state;
 }
 
+/** Extension pages get the full message. Tabs share a process with the website, so they get two flags. */
 async function broadcast(message: ExtensionBroadcast): Promise<void> {
+  await Promise.all([notifyExtensionPages(message), notifyTabs()]);
+}
+
+async function notifyExtensionPages(message: ExtensionBroadcast): Promise<void> {
+  try {
+    await chrome.runtime.sendMessage(message);
+  } catch {
+    // The popup and every panel are closed.
+  }
+}
+
+async function notifyTabs(): Promise<void> {
+  if (!config) {
+    return;
+  }
+
   const tabs = await chrome.tabs.query({});
+  // Read last, so the newest message always carries the newest state.
+  const state = await readButtonState(getExtensionClient(config));
+  const message: ButtonStateChangedMessage = { type: 'BUTTON_STATE_CHANGED', state };
 
   await Promise.all(
     tabs.map(async (tab) => {
@@ -97,12 +128,22 @@ async function broadcast(message: ExtensionBroadcast): Promise<void> {
       }
     })
   );
+}
 
-  try {
-    await chrome.runtime.sendMessage(message);
-  } catch {
-    // The popup is closed.
+async function readButtonState(supabase: SupabaseClient): Promise<ButtonState> {
+  const { data, error } = await supabase.auth.getSession();
+
+  if (error) {
+    // The session could not be refreshed, which is not a logout.
+    return { isSignedOut: null, isTracking: null };
   }
+
+  if (toAuthState(data.session).status === 'signed-out') {
+    return { isSignedOut: true, isTracking: false };
+  }
+
+  // Without a fingerprint this worker has not read the timer yet, so lastKnownTracker says nothing.
+  return { isSignedOut: false, isTracking: lastKnownTrackerFingerprint === null ? null : lastKnownTracker !== null };
 }
 
 function authSuccess(state: AuthState, revision = authRevision): AuthSuccessResponse {
@@ -119,6 +160,20 @@ async function currentAuth(supabase: SupabaseClient): Promise<AuthSuccessRespons
   }
 
   return authSuccess(state);
+}
+
+async function verifySession(supabase: SupabaseClient): Promise<AuthState> {
+  const { data } = await supabase.auth.getSession();
+  const before = toAuthState(data.session);
+  const state = await readVerifiedAuthState(supabase);
+
+  // Only push updates when verification invalidates a previously trusted local session.
+  if (before.status === 'signed-in' && state.status === 'signed-out') {
+    await broadcastAuth(state, authRevision);
+    await publishTracker(null);
+  }
+
+  return state;
 }
 
 async function broadcastAuth(state: AuthState, revision: number): Promise<void> {
@@ -290,6 +345,10 @@ async function handleRequest(request: InternalExtensionRequest): Promise<Extensi
       return authSuccess(misconfiguredState());
     }
 
+    if (request.type === 'GET_BUTTON_STATE') {
+      return { ok: true, kind: 'button', state: { isSignedOut: false, isTracking: false } };
+    }
+
     return { ok: false, message: extensionMessages.misconfigured };
   }
 
@@ -302,17 +361,20 @@ async function handleRequest(request: InternalExtensionRequest): Promise<Extensi
         return currentAuth(supabase);
       }
 
-      const { data: sessionData } = await supabase.auth.getSession();
-      const before = toAuthState(sessionData.session);
-      const state = await readVerifiedAuthState(supabase);
-
-      // Only push updates when verification invalidates a previously trusted local session.
-      if (before.status === 'signed-in' && state.status === 'signed-out') {
-        await broadcastAuth(state, authRevision);
-        await publishTracker(null);
+      return authSuccess(await verifySession(supabase));
+    }
+    case 'GET_BUTTON_STATE': {
+      if (request.verify) {
+        await verifySession(supabase);
       }
 
-      return authSuccess(state);
+      try {
+        await syncActiveTracker(supabase);
+      } catch {
+        // The button keeps its last state. The next poll retries.
+      }
+
+      return { ok: true, kind: 'button', state: await readButtonState(supabase) };
     }
     case 'CLEAR_SESSION':
       return clearSession(supabase);
@@ -533,12 +595,17 @@ chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => 
   return true;
 });
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // Every extension context can reach this listener. A captured hash must not
   // be redeemed here; the external listener is the only path that checks the auth page.
   const request = readInternalRequest(message);
 
   if (!request) {
+    return false;
+  }
+
+  if (!isRequestAllowed(request, sender, { id: chrome.runtime.id, baseUrl: chrome.runtime.getURL('') })) {
+    sendResponse({ ok: false, message: extensionMessages.unavailable } satisfies ExtensionResponse);
     return false;
   }
 

@@ -1,0 +1,565 @@
+html,
+body {
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+  /* Must match .panel-frame. If the two differ, Chrome paints the iframe opaque. */
+  color-scheme: light;
+}
+
+body {
+  color: #1b1c23;
+  font-family: Fixel, 'Avenir Next', 'Segoe UI', sans-serif;
+  font-size: 14px;
+  line-height: 1.3;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Out of flow, so the iframe size never changes what the strip measures. */
+#root > .strip {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.strip[data-hidden='true'] {
+  visibility: hidden;
+}
+
+.strip {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(440px, var(--available-width));
+  min-height: 52px;
+  padding: 0 6px 0 16px;
+  border-radius: 16px;
+  background: #ffffff;
+  color: #1b1c23;
+}
+
+.strip-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.strip[data-mode='live'] .strip-main {
+  gap: 8px;
+}
+
+.hide-fab {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  margin: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: #444a57;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.hide-fab:hover {
+  background: rgb(27 28 35 / 5%);
+  color: #1b1c23;
+}
+
+.strip[data-mode='live'] .hide-fab {
+  height: 40px;
+  border-radius: 20px;
+}
+
+.hide-note {
+  max-width: 22rem;
+  margin: 8px 0 0;
+  color: #444a57;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.strip[data-mode='live'] {
+  width: max-content;
+  min-height: 0;
+  max-width: min(36rem, var(--available-width));
+  padding: 4px 8px;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.eyebrow,
+.hint,
+.status {
+  margin: 0;
+}
+
+.eyebrow,
+.hint {
+  color: #444a57;
+  font-size: 12px;
+}
+
+.status,
+.email {
+  margin: 0;
+  font-weight: 600;
+}
+
+.strip[data-mode='idle'] .status {
+  flex-shrink: 0;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.strip[data-mode='idle'] .login,
+.strip[data-mode='idle'] .hide-fab {
+  height: 36px;
+}
+
+.strip[data-mode='idle'] .login {
+  flex-shrink: 0;
+}
+
+.email {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.controls {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+}
+
+.controls button,
+.login {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 12px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.controls button {
+  border: 1px solid #dad7d7;
+  background: #f5f5f5;
+  color: #1b1c23;
+}
+
+.controls button.primary-action,
+.login {
+  border: 0;
+  background: #1b1c23;
+  color: #ffffff;
+}
+
+.controls button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.login {
+  flex-shrink: 0;
+}
+
+.login:focus-visible,
+.hide-fab:focus-visible,
+.controls button:focus-visible,
+.icon-button:focus-visible,
+.dialog-primary:focus-visible,
+.dialog-secondary:focus-visible,
+.dialog-danger:focus-visible {
+  outline: 2px solid #c3ff00;
+  outline-offset: 2px;
+}
+
+.live-card {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.live-meta {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+  padding: 0 4px;
+}
+
+.live-project {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.live-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+}
+
+.icon-button {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  /* match site live widget buttons: rounded-xl */
+  border-radius: 20px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.icon-button svg {
+  width: 20px;
+  height: 20px;
+}
+
+.icon-button.accent {
+  color: #007586;
+}
+
+.icon-button.danger {
+  color: #991b1b;
+}
+
+.icon-button:hover:not(:disabled) {
+  background: rgb(27 28 35 / 5%);
+}
+
+.icon-button.danger:hover:not(:disabled) {
+  background: rgb(153 27 27 / 8%);
+}
+
+.icon-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.pulse {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: rgb(68 74 87 / 40%);
+}
+
+.pulse[data-running='true'] {
+  background: #007586;
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+.project {
+  min-width: 0;
+  max-width: 18rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+  font-weight: 600;
+  color: #1b1c23;
+}
+
+.timer {
+  flex-shrink: 0;
+  color: #444a57;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+.timer[data-running='true'] {
+  color: #1b1c23;
+}
+
+.error {
+  margin: 0;
+  color: #991b1b;
+  font-size: 12px;
+}
+
+.strip .error {
+  padding: 0 8px 8px 0;
+}
+
+.strip[data-mode='live'] .error {
+  padding: 0 8px 4px;
+}
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgb(27 28 35 / 42%);
+}
+
+.dialog {
+  box-sizing: border-box;
+  width: min(460px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+  padding: 20px;
+  border-radius: 20px;
+  background: #ffffff;
+  color: #1b1c23;
+  box-shadow: 0 24px 64px rgb(27 28 35 / 28%);
+}
+
+.dialog-error {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  z-index: 21;
+  max-width: calc(100vw - 48px);
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #fff1f2;
+  color: #991b1b;
+  font-size: 13px;
+  font-weight: 600;
+  transform: translateX(-50%);
+}
+
+.dialog-header {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 18px;
+}
+
+.dialog-header h2,
+.dialog-header p {
+  margin: 0;
+}
+
+.dialog-header h2 {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.dialog-header p {
+  color: #444a57;
+  font-size: 13px;
+}
+
+.dialog-form {
+  display: grid;
+  gap: 14px;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.field-row {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.field select,
+.field input,
+.field textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid #dad7d7;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #1b1c23;
+  font: inherit;
+  font-weight: 400;
+}
+
+/* The native arrow ignores padding. Drawn with gradients. */
+.field select {
+  appearance: none;
+  padding-right: 34px;
+  background-image:
+    linear-gradient(45deg, transparent 42%, #1b1c23 42%, #1b1c23 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, #1b1c23 42%, #1b1c23 58%, transparent 58%);
+  background-position:
+    right 17px center,
+    right 12px center;
+  background-size: 6px 6px;
+  background-repeat: no-repeat;
+  text-overflow: ellipsis;
+}
+
+.field textarea {
+  resize: vertical;
+  min-height: 96px;
+}
+
+.field select:disabled,
+.field input:disabled,
+.field textarea:disabled {
+  opacity: 0.6;
+}
+
+.field-error {
+  color: #9f1239;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.dialog-primary,
+.dialog-secondary,
+.dialog-danger {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 12px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dialog-primary {
+  border: 0;
+  background: #1b1c23;
+  color: #ffffff;
+}
+
+.dialog-secondary {
+  border: 1px solid #dad7d7;
+  background: #ffffff;
+  color: #1b1c23;
+}
+
+.dialog-danger {
+  border: 0;
+  background: #9f1239;
+  color: #ffffff;
+}
+
+.dialog-primary:disabled,
+.dialog-secondary:disabled,
+.dialog-danger:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (max-width: 520px) {
+  .field-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* The error wraps inside the strip and never makes it wider. */
+.strip .error {
+  box-sizing: border-box;
+  width: 0;
+  min-width: 100%;
+}
+
+.strip .eyebrow {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.strip:is([data-size='narrow'], [data-size='compact']) .live-meta {
+  gap: 8px;
+  padding: 0 4px;
+}
+
+.strip[data-size='compact'][data-mode='idle'] .status {
+  flex-shrink: 1;
+  white-space: normal;
+}
+
+.strip:is([data-size='narrow'], [data-size='compact'])[data-mode='live'] {
+  padding: 4px;
+}
+
+.strip:is([data-size='narrow'], [data-size='compact']) .live-card {
+  gap: 0;
+}
+
+.strip:is([data-size='narrow'], [data-size='compact']) .icon-button {
+  width: 30px;
+}
+
+/* The pause and resume icons already show whether the timer runs. */
+.strip:is([data-size='narrow'], [data-size='compact']) .pulse {
+  display: none;
+}
+
+/* Too little room for the project name otherwise. The extension menu has the same switch. */
+.strip[data-size='compact'][data-mode='live'] .hide-fab {
+  display: none;
+}
+
+.strip[data-size='narrow'] .project {
+  max-width: 12rem;
+}
+
+.strip[data-size='wide'] .project {
+  max-width: 20rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse {
+    animation: none;
+  }
+}
