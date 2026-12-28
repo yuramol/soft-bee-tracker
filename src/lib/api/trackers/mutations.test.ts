@@ -100,16 +100,22 @@ describe('live tracker mutations', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllEnvs();
   });
 
-  it('starts a live tracker through the locked rpc', async () => {
+  it('starts a live tracker through the locked rpc on the local day', async () => {
+    vi.stubEnv('TZ', 'Europe/Kyiv');
+    vi.useFakeTimers();
+    // 00:30 on 15 July in Kyiv (UTC+3), 23:30 on 14 July in UTC+2
+    vi.setSystemTime(new Date('2026-07-14T21:30:00Z'));
     const { rpc } = mockLiveRpc();
 
     const tracker = await startLiveTracker({ projectId: 'project-1', description: 'Work' });
 
     expect(rpc).toHaveBeenCalledWith('start_live_tracker', {
       target_project_id: 'project-1',
-      target_description: 'Work'
+      target_description: 'Work',
+      target_date: '2026-07-15'
     });
     expect(tracker.id).toBe('tracker-1');
   });

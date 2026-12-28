@@ -1,5 +1,6 @@
 import type { PostgrestSingleResponse, SupabaseClient } from '@supabase/supabase-js';
 
+import { formatDateKey } from '../../lib/live-tracker';
 import { extensionMessages } from '../../shared/messages';
 import {
   mapTrackerRowToTracker,
@@ -67,7 +68,9 @@ export async function startLiveTracker(supabase: SupabaseClient, input: StartLiv
 
   return callLiveTrackerRpc(supabase, 'start_live_tracker', {
     target_project_id: input.projectId,
-    target_description: input.description
+    target_description: input.description,
+    // the user's own day, as in the website calendar; the database only knows the company's utc+2 day
+    target_date: formatDateKey(new Date())
   });
 }
 

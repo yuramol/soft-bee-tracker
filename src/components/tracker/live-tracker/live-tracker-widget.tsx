@@ -26,10 +26,15 @@ export function LiveTrackerWidget() {
   }
 
   return (
-    <div className='animate-in fade-in slide-in-from-bottom-2 fixed right-4 bottom-4 z-40 flex items-end gap-2 duration-300'>
+    <div className='animate-in fade-in slide-in-from-bottom-2 fixed right-4 bottom-4 z-40 flex max-w-[calc(100vw-2rem)] items-end gap-2 duration-300'>
       {/* keyed so an open finish or discard dialog never carries over to another timer */}
       {tracker ? <ActiveTimer key={tracker.id} tracker={tracker} /> : null}
-      {tracker ? <LiveTrackerFabButton isTracking aria-hidden tabIndex={-1} className='pointer-events-none' /> : <StartLiveTrackerDialog />}
+      {/* decorative while tracking; on phones its room goes to the project name */}
+      {tracker ? (
+        <LiveTrackerFabButton isTracking aria-hidden tabIndex={-1} className='pointer-events-none hidden shrink-0 sm:grid' />
+      ) : (
+        <StartLiveTrackerDialog />
+      )}
     </div>
   );
 }
@@ -74,9 +79,11 @@ function ActiveTimer({ tracker }: { tracker: Tracker }) {
   }
 
   return (
+    // the extension hides its own button while a data-live-fab element is visible; the logo button is not on phones
     <section
+      data-live-fab=''
       aria-label={content.liveWidget.label}
-      className='bg-popover text-popover-foreground ring-foreground/10 flex max-w-[calc(100vw-2rem)] items-center gap-2 rounded-2xl px-2 py-1 shadow-lg ring-1'
+      className='bg-popover text-popover-foreground ring-foreground/10 flex min-w-0 items-center gap-2 rounded-2xl px-2 py-1 shadow-lg ring-1'
     >
       <Button
         variant='ghost'
@@ -111,7 +118,7 @@ function ActiveTimer({ tracker }: { tracker: Tracker }) {
         </span>
       </div>
 
-      <div className='flex items-center'>
+      <div className='flex shrink-0 items-center'>
         <Tooltip>
           <TooltipTrigger
             render={

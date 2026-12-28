@@ -1,6 +1,6 @@
 begin;
 
-select plan(73);
+select plan(75);
 
 -- returns the hint of the error a statement raises (null when it succeeds). the app
 -- maps these stable keys, so tests assert them instead of message text.
@@ -853,6 +853,27 @@ select lives_ok(
 select lives_ok(
   $$delete from public.trackers where id = '00000000-0000-0000-0000-00000000e104'$$,
   'a finished timer can be deleted directly'
+);
+
+-- ---------------------------------------------------------------------------
+-- start date: the caller's local day, or the company day (utc+2) when not sent
+-- ---------------------------------------------------------------------------
+select is(
+  (public.start_live_tracker('00000000-0000-0000-0000-000000000b01', 'local day', current_date + 1)).date,
+  current_date + 1,
+  'start uses the date sent by the client'
+);
+
+select public.discard_live_tracker(t.id)
+from public.trackers t
+where t.user_id = '00000000-0000-0000-0000-000000000a03'
+  and t.is_live
+  and t.live_status = 'start';
+
+select is(
+  (public.start_live_tracker('00000000-0000-0000-0000-000000000b01', 'company day')).date,
+  (pg_catalog.now() at time zone 'Etc/GMT-2')::date,
+  'start falls back to the company day when no date is sent'
 );
 
 select * from finish();

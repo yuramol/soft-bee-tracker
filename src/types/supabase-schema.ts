@@ -466,7 +466,7 @@ isOneToOne: true
         isSetofReturn: false
       } },
 "start_live_tracker":
-{ Args: { "target_description"?: string,"target_project_id": string }; Returns: {
+{ Args: { "target_date"?: string,"target_description"?: string,"target_project_id": string }; Returns: {
               "created_at": string,
 "date": string,
 "description": string | null,

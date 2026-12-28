@@ -25,6 +25,7 @@ import type {
   UpdateTrackerInput
 } from '@/lib/api/trackers/types';
 import { createBrowserClient } from '@/lib/supabase/client';
+import { toDateKey } from '@/lib/tracker/tracker-days';
 import type { ApiError } from '@/types/api-error';
 import content from './content.json';
 
@@ -67,7 +68,9 @@ export async function startLiveTracker(input: StartLiveTrackerInput): Promise<Tr
   const supabase = createBrowserClient();
   const { data, error, status } = await supabase.rpc('start_live_tracker', {
     target_project_id: input.projectId,
-    target_description: input.description ?? undefined
+    target_description: input.description ?? undefined,
+    // the user's own day, as in the calendar; the database only knows the company's utc+2 day
+    target_date: toDateKey(new Date())
   });
 
   if (error) {
