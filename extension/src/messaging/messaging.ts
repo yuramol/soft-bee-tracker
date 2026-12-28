@@ -166,11 +166,7 @@ function isTrackerProject(value: unknown): value is TrackerProject {
     return false;
   }
 
-  return (
-    typeof value.id === 'string' &&
-    typeof value.name === 'string' &&
-    (value.status === 'active' || value.status === 'archived')
-  );
+  return typeof value.id === 'string' && typeof value.name === 'string' && (value.status === 'active' || value.status === 'archived');
 }
 
 function isTracker(value: unknown): value is Tracker {

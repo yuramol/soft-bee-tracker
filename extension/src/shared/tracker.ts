@@ -104,7 +104,11 @@ export function mapTrackerRowToTracker(row: TrackerRow): Tracker {
   };
 }
 
-export function mapStartLiveTrackerInputToRow(input: StartLiveTrackerInput, startedAt: Date, date: string): Record<string, string | number | boolean | null> {
+export function mapStartLiveTrackerInputToRow(
+  input: StartLiveTrackerInput,
+  startedAt: Date,
+  date: string
+): Record<string, string | number | boolean | null> {
   return {
     date,
     description: input.description,

@@ -25,7 +25,7 @@ interface RefreshOptions {
 
 export function useTrackerController(isSignedIn: boolean): TrackerController {
   const [tracker, setTracker] = useState<Tracker | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const trackerRef = useRef<Tracker | null>(null);
@@ -112,23 +112,20 @@ export function useTrackerController(isSignedIn: boolean): TrackerController {
       }
 
       applyTrackerRevision(message.tracker, message.revision);
-      setIsLoading(false);
+
+      if (isSignedIn) {
+        setIsLoading(false);
+      }
     }
 
     chrome.runtime.onMessage.addListener(handleMessage);
 
     if (!isSignedIn) {
-      applyTracker(null);
-      setIsLoading(false);
-      setError(null);
-
       return () => {
         isCurrent = false;
         chrome.runtime.onMessage.removeListener(handleMessage);
       };
     }
-
-    setIsLoading(true);
 
     void sendExtensionRequest({ type: 'GET_ACTIVE_TRACKER' }).then((response) => {
       if (!isCurrent) {
@@ -168,6 +165,11 @@ export function useTrackerController(isSignedIn: boolean): TrackerController {
       chrome.runtime.onMessage.removeListener(handleMessage);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('focus', handleWindowFocus);
+
+      // the session ended: drop its state so the next sign-in starts clean
+      applyTracker(null);
+      setIsLoading(true);
+      setError(null);
     };
   }, [isSignedIn, refresh]);
 
@@ -204,10 +206,7 @@ export function useTrackerController(isSignedIn: boolean): TrackerController {
     return true;
   }, []);
 
-  const start = useCallback(
-    (input: StartLiveTrackerInput) => runMutation({ type: 'START_LIVE_TRACKER', input }),
-    [runMutation]
-  );
+  const start = useCallback((input: StartLiveTrackerInput) => runMutation({ type: 'START_LIVE_TRACKER', input }), [runMutation]);
 
   const pause = useCallback(async () => {
     const current = trackerRef.current;
@@ -256,11 +255,12 @@ export function useTrackerController(isSignedIn: boolean): TrackerController {
     setError(null);
   }, []);
 
+  // signed-out callers never see state left over from the previous session
   return {
-    tracker,
-    isLoading,
+    tracker: isSignedIn ? tracker : null,
+    isLoading: isSignedIn && isLoading,
     isBusy,
-    error,
+    error: isSignedIn ? error : null,
     refresh,
     loadProjects,
     start,

@@ -106,7 +106,12 @@ export function StartTrackerDialog({ isBusy, loadProjects, onClose, onStart }: S
       <DialogForm onSubmit={handleFormSubmit}>
         <label className='field'>
           <span>{content.startDialog.projectLabel}</span>
-          <select value={projectId} disabled={isBusy || isLoadingProjects || Boolean(projectsError)} aria-invalid={Boolean(projectError)} onChange={handleProjectChange}>
+          <select
+            value={projectId}
+            disabled={isBusy || isLoadingProjects || Boolean(projectsError)}
+            aria-invalid={Boolean(projectError)}
+            onChange={handleProjectChange}
+          >
             <option value=''>{projectPlaceholder}</option>
             {projects.map((project) => (
               <option key={project.id} value={project.id}>

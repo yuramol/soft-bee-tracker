@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { PostgrestSingleResponse, SupabaseClient } from '@supabase/supabase-js';
 
 import { extensionMessages } from '../../shared/messages';
 import {
@@ -112,12 +112,9 @@ export function trackerFingerprint(tracker: Tracker | null): string {
   ].join('|');
 }
 
-async function callLiveTrackerRpc(
-  supabase: SupabaseClient,
-  fn: string,
-  args: Record<string, string | number | null>
-): Promise<Tracker> {
-  const { data, error } = await supabase.rpc(fn, args);
+async function callLiveTrackerRpc(supabase: SupabaseClient, fn: string, args: Record<string, string | number | null>): Promise<Tracker> {
+  const response: PostgrestSingleResponse<TrackerRow | null> = await supabase.rpc(fn, args);
+  const { data, error } = response;
 
   if (error) {
     const active = await getActiveLiveTracker(supabase).catch(() => null);
@@ -131,7 +128,7 @@ async function callLiveTrackerRpc(
     throw new TrackerStateError(extensionMessages.trackerNotActive, active);
   }
 
-  return mapTrackerRowToTracker(data as TrackerRow);
+  return mapTrackerRowToTracker(data);
 }
 
 async function getSignedInUserId(supabase: SupabaseClient): Promise<string | null> {

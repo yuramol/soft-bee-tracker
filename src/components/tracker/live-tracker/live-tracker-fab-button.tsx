@@ -41,12 +41,77 @@ export const LiveTrackerFabButton = forwardRef<HTMLButtonElement, LiveTrackerFab
         <circle className='live-fab-arrow-ring' cx='12' cy='12' r='11' fill='none' stroke='currentColor' strokeWidth='2' />
         {/* 80° spark: 24° white head + long white→black tail */}
         <g className='live-fab-arrow-spark'>
-          <circle cx='12' cy='12' r='11' fill='none' stroke='#1b1c23' strokeWidth='2' strokeLinecap='butt' pathLength='360' strokeDasharray='80 280' />
-          <circle cx='12' cy='12' r='11' fill='none' stroke='#4a4b52' strokeWidth='2' strokeLinecap='butt' pathLength='360' strokeDasharray='64 296' strokeDashoffset='-8' />
-          <circle cx='12' cy='12' r='11' fill='none' stroke='#6e6f76' strokeWidth='2' strokeLinecap='butt' pathLength='360' strokeDasharray='52 308' strokeDashoffset='-16' />
-          <circle cx='12' cy='12' r='11' fill='none' stroke='#9a9ba1' strokeWidth='2' strokeLinecap='butt' pathLength='360' strokeDasharray='40 320' strokeDashoffset='-28' />
-          <circle cx='12' cy='12' r='11' fill='none' stroke='#d0d1d5' strokeWidth='2' strokeLinecap='butt' pathLength='360' strokeDasharray='32 328' strokeDashoffset='-40' />
-          <circle cx='12' cy='12' r='11' fill='none' stroke='#ffffff' strokeWidth='2' strokeLinecap='round' pathLength='360' strokeDasharray='24 336' strokeDashoffset='-56' />
+          <circle
+            cx='12'
+            cy='12'
+            r='11'
+            fill='none'
+            stroke='#1b1c23'
+            strokeWidth='2'
+            strokeLinecap='butt'
+            pathLength='360'
+            strokeDasharray='80 280'
+          />
+          <circle
+            cx='12'
+            cy='12'
+            r='11'
+            fill='none'
+            stroke='#4a4b52'
+            strokeWidth='2'
+            strokeLinecap='butt'
+            pathLength='360'
+            strokeDasharray='64 296'
+            strokeDashoffset='-8'
+          />
+          <circle
+            cx='12'
+            cy='12'
+            r='11'
+            fill='none'
+            stroke='#6e6f76'
+            strokeWidth='2'
+            strokeLinecap='butt'
+            pathLength='360'
+            strokeDasharray='52 308'
+            strokeDashoffset='-16'
+          />
+          <circle
+            cx='12'
+            cy='12'
+            r='11'
+            fill='none'
+            stroke='#9a9ba1'
+            strokeWidth='2'
+            strokeLinecap='butt'
+            pathLength='360'
+            strokeDasharray='40 320'
+            strokeDashoffset='-28'
+          />
+          <circle
+            cx='12'
+            cy='12'
+            r='11'
+            fill='none'
+            stroke='#d0d1d5'
+            strokeWidth='2'
+            strokeLinecap='butt'
+            pathLength='360'
+            strokeDasharray='32 328'
+            strokeDashoffset='-40'
+          />
+          <circle
+            cx='12'
+            cy='12'
+            r='11'
+            fill='none'
+            stroke='#ffffff'
+            strokeWidth='2'
+            strokeLinecap='round'
+            pathLength='360'
+            strokeDasharray='24 336'
+            strokeDashoffset='-56'
+          />
         </g>
         <path d='M9.4 7.4c0-.65.72-1.05 1.24-.7l5.7 3.85c.5.33.5 1.06 0 1.4l-5.7 3.85c-.52.35-1.24-.05-1.24-.7V7.4Z' fill='#1b1c23' />
       </svg>

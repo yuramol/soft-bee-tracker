@@ -1,12 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 
-import {
-  clampFinishedMinutes,
-  formatHoursMinutes,
-  getLiveElapsedMinutes,
-  isEntryDateOpen,
-  parseHoursMinutes
-} from '../lib/live-tracker';
+import { clampFinishedMinutes, formatHoursMinutes, getLiveElapsedMinutes, isEntryDateOpen, parseHoursMinutes } from '../lib/live-tracker';
 import type { CreateTrackerInput, Tracker, TrackerProject } from '../shared/tracker';
 import content from '../ui/content.json';
 import { DialogFooter, DialogForm, DialogShell } from './dialog-shell';

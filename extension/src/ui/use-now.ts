@@ -8,7 +8,6 @@ export function useNow(isEnabled: boolean): Date {
       return;
     }
 
-    setNow(new Date());
     const timer = window.setInterval(() => {
       setNow(new Date());
     }, 1000);
