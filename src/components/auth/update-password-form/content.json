@@ -2,5 +2,6 @@
   "passwordLabel": "New password",
   "confirmPasswordLabel": "Confirm new password",
   "passwordPlaceholder": "••••••••",
-  "submitButton": "Change password"
+  "submitButton": "Change password",
+  "botWarning": "This revokes your agent account. You can create a new one in the Agent account section of your profile."
 }
