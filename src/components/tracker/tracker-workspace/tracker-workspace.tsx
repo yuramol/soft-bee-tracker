@@ -1,6 +1,7 @@
 'use client';
 
 import { startOfMonth } from 'date-fns';
+import { useSearchParams } from 'next/navigation';
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
 
 import { DayEntries } from '@components/tracker/day-entries/day-entries';
@@ -14,22 +15,23 @@ import { useTrackers } from '@/lib/api/trackers';
 import { getApprovedLeaveByDate } from '@/lib/leave/leave-days';
 import { isLiveTrackerActive } from '@/lib/tracker/live-tracker';
 import { sumMinutesByDate, toDateKey } from '@/lib/tracker/tracker-days';
-import type { SummaryPeriod } from '@/lib/tracker/tracker-summary';
+import { buildTrackerHref, parseTrackerParams, type SummaryPeriod } from '@/lib/tracker/tracker-summary';
 
-export function TrackerWorkspace({ header }: TrackerWorkspaceProps) {
+export function TrackerWorkspace({ header, isReadOnly }: TrackerWorkspaceProps) {
   const isClient = useSyncExternalStore(subscribeNoop, getClientSnapshot, getServerSnapshot);
 
   if (!isClient) {
     return <TrackerWorkspaceSkeleton header={header} />;
   }
 
-  return <TrackerWorkspaceContent header={header} />;
+  return <TrackerWorkspaceContent header={header} isReadOnly={isReadOnly} />;
 }
 
-function TrackerWorkspaceContent({ header }: TrackerWorkspaceProps) {
-  const [selectedDate, setSelectedDate] = useState(() => new Date());
-  const [visibleMonth, setVisibleMonth] = useState(() => startOfMonth(new Date()));
-  const [period, setPeriod] = useState<SummaryPeriod>('day');
+function TrackerWorkspaceContent({ header, isReadOnly }: TrackerWorkspaceProps) {
+  const searchParams = useSearchParams();
+  const [today] = useState(() => new Date());
+  const { date: selectedDate, period } = parseTrackerParams(searchParams, today);
+  const [visibleMonth, setVisibleMonth] = useState(() => startOfMonth(selectedDate));
   const { data: trackers = [], isLoading, error, refetch } = useTrackers();
   const runningStartDate =
     trackers.find((tracker) => isLiveTrackerActive(tracker) && tracker.liveStatus === 'start')?.startLiveDate ?? null;
@@ -41,8 +43,12 @@ function TrackerWorkspaceContent({ header }: TrackerWorkspaceProps) {
   const leaveByDate = getApprovedLeaveByDate(leaveRequests);
 
   function handleSelectDate(date: Date) {
-    setSelectedDate(date);
     setVisibleMonth(startOfMonth(date));
+    window.history.replaceState(null, '', buildTrackerHref({ date, period }, now));
+  }
+
+  function handlePeriodChange(nextPeriod: SummaryPeriod) {
+    window.history.replaceState(null, '', buildTrackerHref({ date: selectedDate, period: nextPeriod }, now));
   }
 
   function handleRetry() {
@@ -70,6 +76,7 @@ function TrackerWorkspaceContent({ header }: TrackerWorkspaceProps) {
             isLoading={isLoading}
             error={error}
             onRetry={handleRetry}
+            isReadOnly={isReadOnly}
           />
         </div>
       </div>
@@ -83,11 +90,12 @@ function TrackerWorkspaceContent({ header }: TrackerWorkspaceProps) {
             isLoading={leaveRequestsQuery.isLoading || leaveAllowancesQuery.isLoading}
             error={leaveRequestsQuery.error ?? leaveAllowancesQuery.error}
             onRetry={handleLeaveRetry}
+            isReadOnly={isReadOnly}
           />
         </div>
         <TrackerSummary
           period={period}
-          onPeriodChange={setPeriod}
+          onPeriodChange={handlePeriodChange}
           trackers={trackers}
           leaveByDate={leaveByDate}
           now={now}
@@ -122,4 +130,5 @@ function getServerSnapshot(): boolean {
 
 interface TrackerWorkspaceProps {
   header: ReactNode;
+  isReadOnly: boolean;
 }

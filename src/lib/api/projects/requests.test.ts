@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { addProjectMember, createProject, removeProjectMember, updateProject, updateProjectStatus } from './mutations';
+import { addProjectMember, addProjectMembers, createProject, removeProjectMember, updateProject, updateProjectStatus } from './mutations';
 import { getProjectRecords, getProjects, getUserProjects } from './queries';
 import type { CreateProjectInput } from './types';
 
@@ -71,7 +71,7 @@ describe('projects requests', () => {
     const equal = vi.fn().mockResolvedValue({ data: [{ ...projectRow, manager_id: 'user-1' }], error: null, status: 200 });
     createBrowserClient.mockReturnValue({
       auth: {
-        getSession: vi.fn().mockResolvedValue({ data: { session: { user: { id: 'user-1' } } }, error: null })
+        getClaims: vi.fn().mockResolvedValue({ data: { claims: { sub: 'user-1' } }, error: null })
       },
       from: vi.fn().mockReturnValue({
         select: vi.fn().mockReturnValue({ eq: equal })
@@ -170,6 +170,23 @@ describe('projects requests', () => {
     expect(insert).toHaveBeenCalledWith({ project_id: 'project-1', user_id: 'user-2' });
     expect(eqProject).toHaveBeenCalledWith('project_id', 'project-1');
     expect(eqUser).toHaveBeenCalledWith('user_id', 'user-2');
+  });
+
+  it('adds multiple unique members in one insert and skips empty requests', async () => {
+    const insert = vi.fn().mockResolvedValue({ error: null, status: 201 });
+    const from = vi.fn().mockReturnValue({ insert });
+    createBrowserClient.mockReturnValue({ from });
+
+    await addProjectMembers({ projectId: 'project-1', userIds: [] });
+    expect(from).not.toHaveBeenCalled();
+
+    await addProjectMembers({ projectId: 'project-1', userIds: ['user-2', 'user-3', 'user-2'] });
+
+    expect(from).toHaveBeenCalledWith('project_members');
+    expect(insert).toHaveBeenCalledWith([
+      { project_id: 'project-1', user_id: 'user-2' },
+      { project_id: 'project-1', user_id: 'user-3' }
+    ]);
   });
 
   it('loads projects with their members in one join', async () => {
