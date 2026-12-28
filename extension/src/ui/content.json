@@ -1,6 +1,6 @@
 {
   "popup": {
-    "title": "Soft Bee Tracker",
+    "title": "Time Tracker by Soft Bee",
     "checking": "Checking session…",
     "signedOut": "Log in on the site to track time from any page.",
     "login": "Log in",
@@ -14,7 +14,7 @@
     "pause": "Pause",
     "continue": "Continue",
     "reset": "Reset",
-    "showButton": "Show float button"
+    "showButton": "Show timer on every page"
   },
   "fab": {
     "open": "Open tracker",

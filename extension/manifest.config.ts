@@ -19,12 +19,12 @@ export default defineManifest(({ mode }) => {
 
   return {
     manifest_version: 3,
-    name: 'Soft Bee Tracker',
+    name: 'Time Tracker by Soft Bee',
     description: 'Track time from any page.',
     version: '0.1.0',
     action: {
       default_popup: 'src/popup/index.html',
-      default_title: 'Soft Bee Tracker',
+      default_title: 'Time Tracker by Soft Bee',
       default_icon: {
         '16': 'icons/icon-16.png',
         '32': 'icons/icon-32.png'

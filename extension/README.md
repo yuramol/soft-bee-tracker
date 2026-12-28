@@ -1,4 +1,4 @@
-# Soft Bee Tracker extension
+# Time Tracker by Soft Bee (Chrome extension)
 
 Chrome extension for Soft Bee Tracker. It signs in through the local site, keeps its own session, and shows a tracker button on every page. From the floating button you can start, pause/resume, stop-and-save, or discard a live timer. Only one live timer can run at a time.
 

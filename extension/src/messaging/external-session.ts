@@ -4,7 +4,10 @@ import { isExtensionRequest } from './messaging';
 const EXTENSION_AUTH_PATH = '/extension/auth';
 
 export interface ExternalMessageSender {
+  // The URL the document first loaded with. It goes stale after a client-side navigation.
   url?: string;
+  // The tab's current URL, which follows client-side navigations.
+  tabUrl?: string;
   origin?: string;
   // 0 is the top window. Chrome omits this when the sender is not a tab.
   frameId?: number;
@@ -17,7 +20,9 @@ export interface ExternalStoreSession {
 /**
  * Web pages may only hand a session in from the top-level auth page.
  * externally_connectable matches the whole app origin because login client-navigates here.
- * A child frame is rejected so framing the auth page cannot link the extension.
+ * That navigation leaves sender.url on /login, so the path is read from the tab URL.
+ * A child frame is rejected so framing the auth page cannot link the extension,
+ * and so the tab URL always describes the sender.
  * `message` is the untyped chrome external payload.
  */
 export function readExternalStoreSession(
@@ -29,7 +34,7 @@ export function readExternalStoreSession(
     return null;
   }
 
-  const pageOrigin = readAuthPageOrigin(sender.url, allowedOrigins);
+  const pageOrigin = readAuthPageOrigin(sender.tabUrl, allowedOrigins);
 
   if (!pageOrigin) {
     return null;

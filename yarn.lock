@@ -7801,7 +7801,7 @@ __metadata:
     shadcn: "npm:^4.23.0"
     sharp: "npm:^0.35.5"
     sonner: "npm:^2.0.7"
-    supabase: "npm:^3.0.0"
+    supabase: "npm:^3.7.0"
     tailwind-merge: "npm:^3.6.0"
     tailwindcss: "npm:^4.3.0"
     tw-animate-css: "npm:^1.4.0"

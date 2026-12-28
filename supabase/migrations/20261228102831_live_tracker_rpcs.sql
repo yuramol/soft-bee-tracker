@@ -1,19 +1,36 @@
--- migration: live tracker rpcs with row locks
+-- migration: live tracker rpcs, direct-write guard, and billed duration cap
 -- purpose: make start / pause / resume / finish / discard / restart atomic so the
---   website and extension cannot race into two active timers or invalid transitions.
+--   website and extension cannot race into two active timers or invalid transitions,
+--   and make those rpcs the only way a signed-in user changes live columns.
+--   rls alone still lets a signed-in user write is_live, live_status,
+--   live_duration_minutes, and start_live_date through postgrest. that write waits
+--   out the row lock, then overwrites the transition the rpc just committed. the
+--   partial unique index only stops a second active timer.
+--   an update policy cannot compare the previous live columns: reading public.trackers
+--   from a trackers policy recurses. a before trigger sees old and new, same as
+--   guard_tracker_invoice_id.
 -- affected objects:
 --   - cleanup of duplicate active live rows (safety before unique index)
 --   - unique index public.trackers_one_active_live_per_user_idx
 --   - private.live_banked_minutes(public.trackers, timestamptz, text)
+--   - private.guard_tracker_write_live(); trigger guard_tracker_write_live on public.trackers
 --   - public.start_live_tracker, pause_live_tracker, resume_live_tracker,
 --     finish_live_tracker, discard_live_tracker, restart_live_tracker
 -- special risks:
 --   - destructive-ish: older duplicate active timers per user are finished so the
 --     unique index can be created. newest active row is kept.
---   - signed-in users cannot insert or update live columns, or delete a running
---     or paused timer, except through these rpcs. enforced by
---     guard_tracker_write_live in 20261202190500_guard_tracker_live_writes.sql,
---     which sets tracker.live_write around each rpc write.
+--   - signed-in inserts and updates that change live columns fail, and so does
+--     deleting a running or paused timer. ordinary time entries, and edits that leave
+--     the live columns as they are, still succeed. sessions with no user (seeds,
+--     migrations, service role) stay trusted.
+--   - the rpcs set transaction-local tracker.live_write around their own writes.
+--     the data api cannot set that flag, and it does not survive the transaction,
+--     so a pooled connection cannot keep the gate open.
+--   - trigger name sorts after guard_tracker_review, so a reviewed row still fails
+--     with the review lock.
+--   - finish_live_tracker rejects a billed duration above the elapsed total with
+--     tracker_live.duration_exceeds_elapsed. it may be shorter, and a run that rounds
+--     to 0 minutes can still be saved as 1 minute, matching the client minimum.
 --   - security invoker: rls still applies on the underlying table writes.
 
 -- safety: keep the newest active live tracker per user; finish older duplicates.
@@ -82,6 +99,71 @@ revoke all on function private.live_banked_minutes(public.trackers, timestamptz,
 -- security invoker live rpcs call this helper as the signed-in user
 grant execute on function private.live_banked_minutes(public.trackers, timestamptz, text) to authenticated;
 
+-- security invoker: it only reads the caller's jwt and the row being written.
+create or replace function private.guard_tracker_write_live()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if pg_catalog.current_setting('tracker.live_write', true) = 'true' then
+    return coalesce(new, old);
+  end if;
+
+  -- seeds, migrations and sql sessions have no user
+  if (select auth.uid()) is null then
+    return coalesce(new, old);
+  end if;
+
+  if tg_op = 'DELETE' then
+    if old.is_live and old.live_status in ('start', 'pause') then
+      raise exception 'live timer changes go through the live tracker functions'
+        using errcode = 'check_violation', hint = 'tracker_live.direct_write';
+    end if;
+
+    return old;
+  end if;
+
+  if tg_op = 'INSERT' then
+    if new.is_live
+      or new.live_status is not null
+      or new.live_duration_minutes <> 0
+      or new.start_live_date is not null then
+      raise exception 'live timer changes go through the live tracker functions'
+        using errcode = 'check_violation', hint = 'tracker_live.direct_write';
+    end if;
+
+    return new;
+  end if;
+
+  if new.is_live is distinct from old.is_live
+    or new.live_status is distinct from old.live_status
+    or new.live_duration_minutes is distinct from old.live_duration_minutes
+    or new.start_live_date is distinct from old.start_live_date then
+    raise exception 'live timer changes go through the live tracker functions'
+      using errcode = 'check_violation', hint = 'tracker_live.direct_write';
+  end if;
+
+  return new;
+end;
+$$;
+
+comment on function private.guard_tracker_write_live() is
+  'before write trigger: signed-in users change live columns only through the live tracker rpcs';
+
+revoke execute on function private.guard_tracker_write_live() from public, anon, authenticated;
+
+create trigger guard_tracker_write_live
+  before insert or update or delete on public.trackers
+  for each row execute function private.guard_tracker_write_live();
+
+comment on trigger guard_tracker_write_live on public.trackers is
+  'rejects direct live-column writes; the live tracker rpcs set tracker.live_write';
+
+-- the rpcs below set tracker.live_write around each live write.
+-- security invoker: project membership and ownership still come from rls.
+
 create or replace function public.start_live_tracker(
   target_project_id uuid,
   target_description text default null
@@ -125,6 +207,9 @@ begin
   end if;
 
   begin
+    -- transaction-local: cleared on commit, rollback, and when this subtransaction aborts
+    perform pg_catalog.set_config('tracker.live_write', 'true', true);
+
     insert into public.trackers (
       date,
       description,
@@ -148,6 +233,8 @@ begin
       started_at
     )
     returning * into created;
+
+    perform pg_catalog.set_config('tracker.live_write', 'false', true);
   exception
     when unique_violation then
       raise exception 'stop the running timer first'
@@ -200,6 +287,8 @@ begin
 
   banked := private.live_banked_minutes(locked, at_time, 'floor');
 
+  perform pg_catalog.set_config('tracker.live_write', 'true', true);
+
   update public.trackers t
   set
     live_status = 'pause',
@@ -207,6 +296,8 @@ begin
     start_live_date = null
   where t.id = locked.id
   returning * into updated;
+
+  perform pg_catalog.set_config('tracker.live_write', 'false', true);
 
   return updated;
 end;
@@ -251,12 +342,16 @@ begin
       using errcode = 'check_violation', hint = 'tracker_live.not_paused';
   end if;
 
+  perform pg_catalog.set_config('tracker.live_write', 'true', true);
+
   update public.trackers t
   set
     live_status = 'start',
     start_live_date = at_time
   where t.id = locked.id
   returning * into updated;
+
+  perform pg_catalog.set_config('tracker.live_write', 'false', true);
 
   return updated;
 end;
@@ -317,6 +412,16 @@ begin
 
   banked := private.live_banked_minutes(locked, at_time, 'round');
 
+  -- the caller confirms the billed minutes and may shorten them. they cannot
+  -- bill more than the timer has run. a run under 30 seconds rounds to 0, and
+  -- the saved entry still allows the 1 minute minimum.
+  if target_duration_minutes > greatest(banked, 1) then
+    raise exception 'duration cannot be longer than the elapsed timer'
+      using errcode = 'check_violation', hint = 'tracker_live.duration_exceeds_elapsed';
+  end if;
+
+  perform pg_catalog.set_config('tracker.live_write', 'true', true);
+
   update public.trackers t
   set
     live_status = 'finish',
@@ -329,12 +434,14 @@ begin
   where t.id = locked.id
   returning * into updated;
 
+  perform pg_catalog.set_config('tracker.live_write', 'false', true);
+
   return updated;
 end;
 $$;
 
 comment on function public.finish_live_tracker(uuid, uuid, date, text, integer) is
-  'stop a live timer and save the confirmed entry after locking the row';
+  'stop a live timer and save a confirmed duration that does not exceed the elapsed time';
 
 create or replace function public.discard_live_tracker(target_tracker_id uuid)
 returns public.trackers
@@ -366,6 +473,8 @@ begin
       using errcode = 'no_data_found', hint = 'tracker_live.not_active';
   end if;
 
+  perform pg_catalog.set_config('tracker.live_write', 'true', true);
+
   -- continued entry: keep the saved duration, drop time since resume
   if locked.duration_minutes > 0 then
     update public.trackers t
@@ -376,12 +485,14 @@ begin
     where t.id = locked.id
     returning * into updated;
 
+    perform pg_catalog.set_config('tracker.live_write', 'false', true);
     return updated;
   end if;
 
   delete from public.trackers t
   where t.id = locked.id;
 
+  perform pg_catalog.set_config('tracker.live_write', 'false', true);
   return locked;
 end;
 $$;
@@ -443,6 +554,8 @@ begin
   end if;
 
   begin
+    perform pg_catalog.set_config('tracker.live_write', 'true', true);
+
     update public.trackers t
     set
       is_live = true,
@@ -451,6 +564,8 @@ begin
       start_live_date = at_time
     where t.id = target.id
     returning * into updated;
+
+    perform pg_catalog.set_config('tracker.live_write', 'false', true);
   exception
     when unique_violation then
       raise exception 'stop the running timer first'

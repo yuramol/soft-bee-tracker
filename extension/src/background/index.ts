@@ -457,7 +457,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 });
 
 chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => {
-  const senderInfo = { url: sender.url, origin: sender.origin, frameId: sender.frameId };
+  const senderInfo = { url: sender.url, tabUrl: sender.tab?.url, origin: sender.origin, frameId: sender.frameId };
 
   if (readExternalClearSession(message, senderInfo, APP_ORIGINS)) {
     if (!config) {

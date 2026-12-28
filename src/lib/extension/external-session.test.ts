@@ -14,7 +14,7 @@ describe('readExternalStoreSession', () => {
     expect(
       readExternalStoreSession(
         SESSION,
-        { url: 'http://localhost:3000/extension/auth', origin: 'http://localhost:3000', frameId: 0 },
+        { tabUrl: 'http://localhost:3000/extension/auth', origin: 'http://localhost:3000', frameId: 0 },
         ORIGINS
       )
     ).toEqual({
@@ -26,7 +26,7 @@ describe('readExternalStoreSession', () => {
     expect(
       readExternalStoreSession(
         SESSION,
-        { url: 'http://127.0.0.1:3000/extension/auth?next=1#done', origin: 'http://127.0.0.1:3000', frameId: 0 },
+        { tabUrl: 'http://127.0.0.1:3000/extension/auth?next=1#done', origin: 'http://127.0.0.1:3000', frameId: 0 },
         ORIGINS
       )
     ).toEqual({
@@ -34,16 +34,48 @@ describe('readExternalStoreSession', () => {
     });
   });
 
+  it('accepts the auth page reached by a client-side navigation from login', () => {
+    expect(
+      readExternalStoreSession(
+        SESSION,
+        {
+          url: 'http://localhost:3000/login?next=%2Fextension%2Fauth',
+          tabUrl: 'http://localhost:3000/extension/auth',
+          origin: 'http://localhost:3000',
+          frameId: 0
+        },
+        ORIGINS
+      )
+    ).toEqual({
+      tokenHash: TOKEN_HASH
+    });
+  });
+
+  it('rejects a page that navigated away from the auth page', () => {
+    expect(
+      readExternalStoreSession(
+        SESSION,
+        {
+          url: 'http://localhost:3000/extension/auth',
+          tabUrl: 'http://localhost:3000/dashboard',
+          origin: 'http://localhost:3000',
+          frameId: 0
+        },
+        ORIGINS
+      )
+    ).toBeNull();
+  });
+
   it.each([
-    ['another path', { url: 'http://localhost:3000/dashboard', origin: 'http://localhost:3000', frameId: 0 }],
-    ['a nested path', { url: 'http://localhost:3000/extension/auth/extra', origin: 'http://localhost:3000', frameId: 0 }],
-    ['a trailing slash', { url: 'http://localhost:3000/extension/auth/', origin: 'http://localhost:3000', frameId: 0 }],
-    ['another origin', { url: 'https://evil.example/extension/auth', origin: 'https://evil.example', frameId: 0 }],
-    ['a mismatched origin', { url: 'http://localhost:3000/extension/auth', origin: 'http://127.0.0.1:3000', frameId: 0 }],
-    ['a child frame', { url: 'http://localhost:3000/extension/auth', origin: 'http://localhost:3000', frameId: 2 }],
-    ['a missing frame', { url: 'http://localhost:3000/extension/auth', origin: 'http://localhost:3000' }],
-    ['a missing url', { origin: 'http://localhost:3000', frameId: 0 }],
-    ['a non-url', { url: 'not a url', origin: 'http://localhost:3000', frameId: 0 }]
+    ['another path', { tabUrl: 'http://localhost:3000/dashboard', origin: 'http://localhost:3000', frameId: 0 }],
+    ['a nested path', { tabUrl: 'http://localhost:3000/extension/auth/extra', origin: 'http://localhost:3000', frameId: 0 }],
+    ['a trailing slash', { tabUrl: 'http://localhost:3000/extension/auth/', origin: 'http://localhost:3000', frameId: 0 }],
+    ['another origin', { tabUrl: 'https://evil.example/extension/auth', origin: 'https://evil.example', frameId: 0 }],
+    ['a mismatched origin', { tabUrl: 'http://localhost:3000/extension/auth', origin: 'http://127.0.0.1:3000', frameId: 0 }],
+    ['a child frame', { tabUrl: 'http://localhost:3000/extension/auth', origin: 'http://localhost:3000', frameId: 2 }],
+    ['a missing frame', { tabUrl: 'http://localhost:3000/extension/auth', origin: 'http://localhost:3000' }],
+    ['a missing tab url', { url: 'http://localhost:3000/extension/auth', origin: 'http://localhost:3000', frameId: 0 }],
+    ['a non-url', { tabUrl: 'not a url', origin: 'http://localhost:3000', frameId: 0 }]
   ])('rejects %s', (_label, sender) => {
     expect(readExternalStoreSession(SESSION, sender, ORIGINS)).toBeNull();
   });
@@ -65,10 +97,11 @@ describe('readExternalStoreSession', () => {
     expect(readExternalClearSession(message, sender, ORIGINS)).toBe(false);
   });
 
-  it('passes the sender frame into the grant check', () => {
+  it('passes the sender frame and tab url into the grant check', () => {
     const background = readFileSync(path.join(process.cwd(), 'extension/src/background/index.ts'), 'utf8');
 
     expect(background).toContain('frameId: sender.frameId');
+    expect(background).toContain('tabUrl: sender.tab?.url');
   });
 
   it.each([
@@ -81,7 +114,7 @@ describe('readExternalStoreSession', () => {
     expect(
       readExternalStoreSession(
         message,
-        { url: 'http://localhost:3000/extension/auth', origin: 'http://localhost:3000', frameId: 0 },
+        { tabUrl: 'http://localhost:3000/extension/auth', origin: 'http://localhost:3000', frameId: 0 },
         ORIGINS
       )
     ).toBeNull();
