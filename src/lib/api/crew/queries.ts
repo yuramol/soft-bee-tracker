@@ -14,6 +14,7 @@ import {
 import type { Crew } from '@/lib/api/crew/types';
 import { mapTrackersRowsToTrackers, TRACKER_COLUMNS } from '@/lib/api/trackers/mappers';
 import { createBrowserClient } from '@/lib/supabase/client';
+import { getServerNow } from '@/lib/tracker/server-clock';
 import type { ApiError } from '@/types/api-error';
 
 export const crewKeys = {
@@ -52,7 +53,9 @@ export async function getCrew(): Promise<Crew> {
       leaveRequests: leaveRequests.data ?? [],
       allowances: allowances.data ?? []
     },
-    now
+    now,
+    // read after the responses, which tell the browser the server time
+    getServerNow()
   );
 }
 

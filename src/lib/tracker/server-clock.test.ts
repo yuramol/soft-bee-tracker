@@ -59,6 +59,27 @@ describe('server clock', () => {
 
     expect(getServerNow().getTime()).toBe(SERVER_TIME + HOUR_MS);
   });
+
+  it('reports a correction once, and not the small error of every measurement', async () => {
+    vi.setSystemTime(SERVER_TIME + HOUR_MS);
+    const url = `${SUPABASE_URL}/rest/v1/trackers`;
+    const { fetchAndReadClock, getServerNow, onServerClockCorrected } = await import('./server-clock');
+    const seenTimes: number[] = [];
+    const unsubscribe = onServerClockCorrected(() => seenTimes.push(getServerNow().getTime()));
+
+    stubResponse(url, new Date(SERVER_TIME).toUTCString());
+    await fetchAndReadClock(url);
+    stubResponse(url, new Date(SERVER_TIME - 1000).toUTCString());
+    await fetchAndReadClock(url);
+
+    expect(seenTimes).toEqual([SERVER_TIME]);
+
+    unsubscribe();
+    stubResponse(url, new Date(SERVER_TIME + HOUR_MS).toUTCString());
+    await fetchAndReadClock(url);
+
+    expect(seenTimes).toHaveLength(1);
+  });
 });
 
 function stubResponse(url: string, date: string | null): void {

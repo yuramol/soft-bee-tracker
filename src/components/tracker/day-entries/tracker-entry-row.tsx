@@ -17,6 +17,7 @@ export function TrackerEntryRow({
   tracker,
   projectName,
   now,
+  serverNow,
   hasActiveTimer,
   isPlayPending,
   onEdit,
@@ -52,7 +53,7 @@ export function TrackerEntryRow({
         ) : null}
       </div>
 
-      <span className='shrink-0 text-xl font-semibold tabular-nums'>{formatClock(getTrackerMinutes(tracker, now))}</span>
+      <span className='shrink-0 text-xl font-semibold tabular-nums'>{formatClock(getTrackerMinutes(tracker, serverNow))}</span>
 
       <div className='flex shrink-0 items-center gap-1 max-sm:w-full max-sm:justify-end'>
         {isActiveTimer ? (
@@ -133,6 +134,7 @@ interface TrackerEntryRowProps {
   tracker: Tracker;
   projectName: string;
   now: Date;
+  serverNow: Date;
   hasActiveTimer: boolean;
   isPlayPending: boolean;
   onEdit: (tracker: Tracker) => void;

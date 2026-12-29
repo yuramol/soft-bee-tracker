@@ -19,6 +19,7 @@ import { formatClock } from '@/lib/format/format-duration';
 import { formatText } from '@/lib/format/format-text';
 import { buildProjectHref, getAddableMembers, summarizeProjectTime, type ProjectAccess, type ProjectViewer } from '@/lib/projects/projects';
 import { buildTeamReportHref } from '@/lib/reports/team-report-params';
+import { getServerNow } from '@/lib/tracker/server-clock';
 import { getPeriodRange } from '@/lib/tracker/tracker-summary';
 import content from '../content.json';
 
@@ -186,10 +187,10 @@ function ProjectLinkItem({ link }: { link: ProjectLink }) {
 }
 
 function ProjectTimeCard({ project, viewer }: ProjectTimeCardProps) {
-  const now = new Date();
-  const week = getPeriodRange(now, 'week');
+  // the week follows the user's own calendar; running timers count by the server's clock
+  const week = getPeriodRange(new Date(), 'week');
   const { data: trackers, isLoading } = useProjectTrackers({ projectId: project.id, from: week.start, to: week.end });
-  const summary = summarizeProjectTime(project, trackers ?? [], viewer, now);
+  const summary = summarizeProjectTime(project, trackers ?? [], viewer, getServerNow());
   // the Reports page already limits staff to their own time, so the project is the only filter needed
   const reportHref = buildTeamReportHref({ period: 'this-week', projectIds: [project.id] });
 

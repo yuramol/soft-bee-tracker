@@ -23,10 +23,12 @@ export const CREW_PROJECT_MEMBER_COLUMNS = 'project_id, user_id';
 export const CREW_LEAVE_REQUEST_COLUMNS = 'id, user_id, leave_type, start_date, end_date, note, status';
 export const CREW_LEAVE_ALLOWANCE_COLUMNS = 'id, user_id, year, leave_type, days';
 
-export function buildCrew(rows: CrewRows, now: Date): Crew {
+// now picks the current week and month, serverNow decides how long a running timer has run.
+// they differ only in the browser, whose clock can be wrong
+export function buildCrew(rows: CrewRows, now: Date, serverNow: Date = now): Crew {
   const projects = buildCrewProjects(rows.projects, rows.projectMembers);
   const projectsById = new Map(projects.map((project) => [project.id, project]));
-  const minutes = sumMemberMinutes(rows.trackers, projectsById, now);
+  const minutes = sumMemberMinutes(rows.trackers, projectsById, now, serverNow);
 
   const members = rows.users.flatMap((row) => {
     if (!row.user_access) {
@@ -114,7 +116,7 @@ function buildCrewProjects(projectRows: CrewProjectRow[], memberRows: CrewProjec
   }));
 }
 
-function sumMemberMinutes(trackers: Tracker[], projectsById: Map<string, CrewProject>, now: Date) {
+function sumMemberMinutes(trackers: Tracker[], projectsById: Map<string, CrewProject>, now: Date, serverNow: Date) {
   const weekRange = getPeriodRange(now, 'week');
   const monthRange = getPeriodRange(now, 'month');
   const week = new Map<string, Record<string, number>>();
@@ -125,7 +127,7 @@ function sumMemberMinutes(trackers: Tracker[], projectsById: Map<string, CrewPro
       continue;
     }
 
-    const minutes = getTrackerMinutes(tracker, now);
+    const minutes = getTrackerMinutes(tracker, serverNow);
 
     if (isDateKeyInRange(tracker.date, monthRange)) {
       month.set(tracker.userId, (month.get(tracker.userId) ?? 0) + minutes);

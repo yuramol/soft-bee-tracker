@@ -32,6 +32,7 @@ export function DayEntries({
   minutesByDate,
   leaveByDate,
   now,
+  serverNow,
   isLoading,
   error,
   onRetry,
@@ -127,6 +128,7 @@ export function DayEntries({
                 tracker={tracker}
                 projectName={projectNames.get(tracker.projectId) ?? content.fallbackProjectName}
                 now={now}
+                serverNow={serverNow}
                 hasActiveTimer={Boolean(activeTracker)}
                 isPlayPending={restartTracker.isPending}
                 onEdit={handleEdit}
@@ -349,6 +351,7 @@ interface DayEntriesProps {
   minutesByDate: Map<string, number>;
   leaveByDate: Map<string, LeaveType>;
   now: Date;
+  serverNow: Date;
   isLoading: boolean;
   error: ApiError | null;
   onRetry: () => void;
