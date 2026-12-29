@@ -70,7 +70,7 @@ export function FinishTrackerDialog({ tracker, isBusy, notice, loadProjects, onC
     setDuration(event.target.value);
   }
 
-  function handleDescriptionChange(event: React.ChangeEvent<HTMLInputElement>) {
+  function handleDescriptionChange(event: React.ChangeEvent<HTMLTextAreaElement>) {
     setDescription(event.target.value);
   }
 
@@ -178,8 +178,8 @@ export function FinishTrackerDialog({ tracker, isBusy, notice, loadProjects, onC
 
         <label className='field'>
           <span>{content.finishDialog.descriptionLabel}</span>
-          <input
-            type='text'
+          <textarea
+            rows={4}
             value={description}
             placeholder={content.finishDialog.descriptionPlaceholder}
             disabled={isBusy}
