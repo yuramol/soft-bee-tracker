@@ -17,7 +17,14 @@ import { openPanel, settlePanel, waitForCover } from './floating-button';
 const test = base.extend({
   context: async ({ backend, headless }, provide) => {
     const profile = await mkdtemp(path.join(tmpdir(), 'soft-bee-tabs-'));
-    const args = [...buildBrowserArgs(backend), '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run'];
+    const args = [
+      ...buildBrowserArgs(backend),
+      '--remote-debugging-port=0',
+      `--user-data-dir=${profile}`,
+      '--no-first-run',
+      // Playwright's own launch adds this too. Without it Chromium exits at once on Ubuntu CI runners.
+      '--no-sandbox'
+    ];
     const child = spawn(chromium.executablePath(), [...args, ...(headless ? ['--headless=new'] : []), 'about:blank'], {
       stdio: ['ignore', 'ignore', 'pipe']
     });

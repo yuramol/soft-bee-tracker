@@ -109,6 +109,52 @@ jobs:
           path: playwright-report/
           retention-days: 7
 
+  extension:
+    name: Extension Typecheck, Build & E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    # The extension's unit tests run in the checks job: `yarn test` covers extension/src too.
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: yarn
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Typecheck extension
+        run: yarn workspace soft-bee-tracker-extension exec tsc --noEmit
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
+
+      - name: Install Playwright Chromium browser
+        # Without --with-deps for the same reason as in the checks job.
+        run: yarn playwright install chromium
+
+      - name: Build extension and run its E2E tests
+        run: yarn test:e2e:extension
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-extension
+          path: playwright-report/
+          retention-days: 7
+
   db:
     name: Validate database
     uses: ./.github/workflows/validate-db.yml
