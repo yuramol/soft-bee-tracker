@@ -7,7 +7,7 @@ import { formatDuration, formatStopwatch, formatText, formatTimerLabel, getLiveE
 import { readFrameMessage, type PanelFrameState, type PanelLayout } from '../messaging/panel';
 import { signedInLabel } from '../shared/display-name';
 import { saveFabVisible } from '../shared/fab-visibility';
-import type { CreateTrackerInput, StartLiveTrackerInput, Tracker, TrackerProject } from '../shared/tracker';
+import type { CreateTrackerInput, Tracker, TrackerProject } from '../shared/tracker';
 import type { AuthState } from '../shared/types';
 import content from '../ui/content.json';
 import { useAuthController } from '../ui/use-auth-controller';
@@ -95,17 +95,6 @@ export function Panel({ port, initialFrame }: PanelProps) {
 
   function handleStartClose() {
     setIsStartOpen(false);
-  }
-
-  async function handleStart(input: StartLiveTrackerInput) {
-    const active = await tracker.refresh({ silent: true });
-
-    if (active) {
-      setIsStartOpen(false);
-      return false;
-    }
-
-    return tracker.start(input);
   }
 
   // No refresh first: it could turn a click on Pause into a resume. The server refuses an outdated action.
@@ -215,7 +204,7 @@ export function Panel({ port, initialFrame }: PanelProps) {
           notice={notice}
           loadProjects={tracker.loadProjects}
           onClose={handleStartClose}
-          onStart={handleStart}
+          onStart={tracker.start}
         />
       ) : null}
 

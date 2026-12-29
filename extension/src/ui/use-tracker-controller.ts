@@ -14,6 +14,7 @@ interface TrackerController {
   error: string | null;
   refresh: (options?: RefreshOptions) => Promise<Tracker | null>;
   loadProjects: () => Promise<TrackerProject[]>;
+  // checks for an active timer first. resolves to false when there is one, or when a start is already running
   start: (input: StartLiveTrackerInput) => Promise<boolean>;
   // these take the id of the timer the user saw. the active timer can change before they act on it
   pause: (trackerId: string) => Promise<boolean>;
@@ -35,6 +36,7 @@ export function useTrackerController(isSignedIn: boolean): TrackerController {
   const [error, setError] = useState<string | null>(null);
   const trackerRef = useRef<Tracker | null>(null);
   const refreshInFlight = useRef<Promise<Tracker | null> | null>(null);
+  const isStartingRef = useRef(false);
   const isSignedInRef = useRef(isSignedIn);
   const trackerRevisionRef = useRef(0);
   const isKnownRef = useRef(false);
@@ -222,7 +224,31 @@ export function useTrackerController(isSignedIn: boolean): TrackerController {
     return true;
   }, []);
 
-  const start = useCallback((input: StartLiveTrackerInput) => runMutation({ type: 'START_LIVE_TRACKER', input }), [runMutation]);
+  const start = useCallback(
+    async (input: StartLiveTrackerInput) => {
+      // isBusy disables the button only after a render, so the ref stops the second click of a double-click
+      if (isStartingRef.current) {
+        return false;
+      }
+
+      isStartingRef.current = true;
+      setIsBusy(true);
+
+      try {
+        const active = await refresh({ silent: true });
+
+        if (active) {
+          return false;
+        }
+
+        return await runMutation({ type: 'START_LIVE_TRACKER', input });
+      } finally {
+        isStartingRef.current = false;
+        setIsBusy(false);
+      }
+    },
+    [refresh, runMutation]
+  );
 
   const pause = useCallback((trackerId: string) => runMutation({ type: 'PAUSE_LIVE_TRACKER', trackerId }), [runMutation]);
 

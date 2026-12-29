@@ -64,17 +64,6 @@ export function Popup() {
     void handleStartOpen();
   }
 
-  async function handleStart(input: StartLiveTrackerInput) {
-    const active = await tracker.refresh({ silent: true });
-
-    if (active) {
-      setDialog(null);
-      return false;
-    }
-
-    return tracker.start(input);
-  }
-
   // No refresh first: it could turn a click on Pause into a resume. The server refuses an outdated action.
   function handlePauseResume(shown: Tracker) {
     if (shown.liveStatus === 'start') {
@@ -159,7 +148,7 @@ export function Popup() {
         onStop={handleStopClick}
         onReset={handleResetClick}
         onDialogClose={handleDialogClose}
-        onStartSubmit={handleStart}
+        onStartSubmit={tracker.start}
         onFinish={handleFinish}
         onResetConfirm={handleResetConfirm}
       />
