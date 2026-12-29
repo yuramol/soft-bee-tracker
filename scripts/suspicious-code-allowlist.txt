@@ -1,0 +1,16 @@
+# Reviewed exceptions for scan-changed-files.sh. scan-configs.sh does not read this file.
+#
+# Format: path|pattern|exact line, including indentation. The pattern is copied
+# from suspicious-code-patterns.sh. A hit is skipped only when all three match.
+#
+# Approving an import does not cover later changes to how the file uses it,
+# so review every change to this list and to the files in it. Give a reason for each entry.
+
+# Runs the local Vite build before the extension e2e tests: fixed arguments, no shell.
+e2e/extension/build-extension.ts|child_process|import { execFileSync } from 'node:child_process';
+
+# Starts Playwright's Chromium by hand, because tabs that Playwright opens never become hidden.
+e2e/extension/tab-switch.spec.ts|child_process|import { spawn, type ChildProcess } from 'node:child_process';
+
+# Decodes a JWT payload to spot agent accounts. The result is only parsed as JSON, never run.
+extension/src/shared/agent-session.ts|\batob[[:space:]]*\(|    const claims: unknown = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')));
