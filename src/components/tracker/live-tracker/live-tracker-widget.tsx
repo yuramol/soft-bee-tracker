@@ -2,6 +2,7 @@
 
 import { CheckIcon, PauseIcon, PlayIcon, XIcon } from 'lucide-react';
 import { useState } from 'react';
+import { toast } from 'sonner';
 
 import { ConfirmDialog } from '@components/common/confirm-dialog/confirm-dialog';
 import { FinishLiveTrackerDialog } from '@components/tracker/live-tracker/finish-live-tracker-dialog';
@@ -19,9 +20,10 @@ import { formatText } from '@/lib/format/format-text';
 import content from '../content.json';
 
 export function LiveTrackerWidget() {
-  const { data: tracker, isLoading, isError } = useActiveLiveTracker();
+  const { data: tracker } = useActiveLiveTracker();
 
-  if (isLoading || isError) {
+  // not loaded yet. a failed refetch keeps the last timer, and any finish form open for it
+  if (tracker === undefined) {
     return null;
   }
 
@@ -44,12 +46,14 @@ function ActiveTimer({ tracker }: { tracker: Tracker }) {
   const now = useNow(isRunning);
   const [isDiscardOpen, setIsDiscardOpen] = useState(false);
   const [isFinishOpen, setIsFinishOpen] = useState(false);
-  const [finishOpenedAt, setFinishOpenedAt] = useState(0);
+  const [finishForm, setFinishForm] = useState<FinishForm | null>(null);
+  const [isChecking, setIsChecking] = useState(false);
+  const { refetch: refetchTracker } = useActiveLiveTracker();
   const { data: projects = [] } = useProjects();
   const pauseTracker = usePauseLiveTracker();
   const resumeTracker = useResumeLiveTracker();
   const discardTracker = useDiscardLiveTracker();
-  const isBusy = pauseTracker.isPending || resumeTracker.isPending || discardTracker.isPending;
+  const isBusy = isChecking || pauseTracker.isPending || resumeTracker.isPending || discardTracker.isPending;
   const projectName = projects.find((project) => project.id === tracker.projectId)?.name ?? content.fallbackProjectName;
   const elapsedSeconds = getLiveElapsedSeconds(tracker, now);
 
@@ -61,13 +65,48 @@ function ActiveTimer({ tracker }: { tracker: Tracker }) {
     }
   }
 
+  // the extension may have paused, resumed or stopped this timer since it was last read. returns null, after
+  // telling the user why, when the timer is gone or can't be read
+  async function checkTracker(): Promise<Tracker | null> {
+    setIsChecking(true);
+    const { data: current, isError } = await refetchTracker();
+    setIsChecking(false);
+
+    if (isError) {
+      toast.error(content.liveWidget.checkFailed);
+      return null;
+    }
+
+    if (current?.id !== tracker.id) {
+      toast.warning(content.liveWidget.stoppedElsewhere);
+      return null;
+    }
+
+    return current;
+  }
+
+  async function openFinishDialog() {
+    const current = await checkTracker();
+
+    if (current) {
+      // the tracker prop can still be the old one here, and the form reads its values only once
+      setFinishForm({ tracker: current, openedAt: Date.now() });
+      setIsFinishOpen(true);
+    }
+  }
+
+  async function openDiscardDialog() {
+    if (await checkTracker()) {
+      setIsDiscardOpen(true);
+    }
+  }
+
   function handleStopClick() {
-    setFinishOpenedAt(Date.now());
-    setIsFinishOpen(true);
+    void openFinishDialog();
   }
 
   function handleDiscardClick() {
-    setIsDiscardOpen(true);
+    void openDiscardDialog();
   }
 
   function handleDiscardConfirm() {
@@ -127,6 +166,8 @@ function ActiveTimer({ tracker }: { tracker: Tracker }) {
                 size='icon-lg'
                 aria-label={content.liveWidget.stopAndSave}
                 disabled={isBusy}
+                // keeps focus here during the check, so the dialog can return it on close
+                focusableWhenDisabled={isChecking}
                 className='text-deep-teal dark:text-electric-green rounded-xl'
                 onClick={handleStopClick}
               />
@@ -144,6 +185,7 @@ function ActiveTimer({ tracker }: { tracker: Tracker }) {
                 size='icon-lg'
                 aria-label={content.liveWidget.discardLabel}
                 disabled={isBusy}
+                focusableWhenDisabled={isChecking}
                 className='text-destructive hover:text-destructive rounded-xl'
                 onClick={handleDiscardClick}
               />
@@ -155,8 +197,13 @@ function ActiveTimer({ tracker }: { tracker: Tracker }) {
         </Tooltip>
       </div>
 
-      {finishOpenedAt > 0 ? (
-        <FinishLiveTrackerDialog key={finishOpenedAt} tracker={tracker} open={isFinishOpen} onOpenChange={setIsFinishOpen} />
+      {finishForm ? (
+        <FinishLiveTrackerDialog
+          key={finishForm.openedAt}
+          tracker={finishForm.tracker}
+          open={isFinishOpen}
+          onOpenChange={setIsFinishOpen}
+        />
       ) : null}
 
       <ConfirmDialog
@@ -178,4 +225,9 @@ function ActiveTimer({ tracker }: { tracker: Tracker }) {
       />
     </section>
   );
+}
+
+interface FinishForm {
+  tracker: Tracker;
+  openedAt: number;
 }

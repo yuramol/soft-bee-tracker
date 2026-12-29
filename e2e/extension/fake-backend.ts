@@ -3,6 +3,8 @@ import type { AddressInfo } from 'node:net';
 
 import type { TrackerRow } from '../../extension/src/shared/tracker';
 
+export const TIMER_READ_ERROR = 'The timer could not be read';
+
 const USER = { id: 'user-1', email: 'ada@example.test', first_name: 'Ada', last_name: 'Lovelace' };
 
 /**
@@ -14,6 +16,7 @@ export async function startFakeBackend(): Promise<FakeBackend> {
   const mutations: TrackerMutation[] = [];
   let activeTimer: TrackerRow | null = null;
   let clockSkewMs = 0;
+  let areTimerReadsFailing = false;
 
   function startTimer(projectName: string): string {
     const sequence = projects.length + 1;
@@ -67,6 +70,11 @@ export async function startFakeBackend(): Promise<FakeBackend> {
         sendRows(request, response, projects);
         return;
       case '/rest/v1/trackers':
+        if (areTimerReadsFailing) {
+          sendJson(response, 500, { message: TIMER_READ_ERROR });
+          return;
+        }
+
         sendRows(request, response, activeTimer ? [activeTimer] : []);
         return;
       case '/rest/v1/rpc/finish_live_tracker':
@@ -143,6 +151,9 @@ export async function startFakeBackend(): Promise<FakeBackend> {
     startTimer,
     setClockSkew: (skewMs) => {
       clockSkewMs = skewMs;
+    },
+    setTimerReadsFailing: (isFailing) => {
+      areTimerReadsFailing = isFailing;
     },
     endTimer: () => {
       activeTimer = null;
@@ -257,6 +268,8 @@ export interface FakeBackend {
   startTimer: (projectName: string) => string;
   /** Moves the server clock away from the browser's. Negative means the user's clock runs fast. */
   setClockSkew: (skewMs: number) => void;
+  /** Makes every timer read fail with TIMER_READ_ERROR, as when the network is down. */
+  setTimerReadsFailing: (isFailing: boolean) => void;
   /** Ends the active timer, as if done on the website. */
   endTimer: () => void;
   /** Pauses or resumes the active timer, as if done on the website. */

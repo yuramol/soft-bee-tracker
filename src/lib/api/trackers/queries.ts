@@ -114,7 +114,12 @@ export async function getActiveLiveTracker(): Promise<Tracker | null> {
 export function useActiveLiveTracker() {
   return useQuery({
     queryKey: trackerKeys.activeLive(),
-    queryFn: getActiveLiveTracker
+    queryFn: getActiveLiveTracker,
+    // the extension changes the same timer, so check again when the user comes back to the tab
+    refetchOnWindowFocus: 'always',
+    // fail when offline instead of waiting for the connection, so Stop can say so
+    networkMode: 'always',
+    refetchOnReconnect: 'always'
   });
 }
 

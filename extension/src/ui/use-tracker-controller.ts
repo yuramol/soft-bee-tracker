@@ -33,7 +33,9 @@ export function useTrackerController(isSignedIn: boolean): TrackerController {
   const [isKnown, setIsKnown] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isBusy, setIsBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // kept apart: the next successful read clears a read error, but must not hide why an action failed
+  const [readError, setReadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const trackerRef = useRef<Tracker | null>(null);
   const refreshInFlight = useRef<Promise<Tracker | null> | null>(null);
   const isStartingRef = useRef(false);
@@ -60,12 +62,11 @@ export function useTrackerController(isSignedIn: boolean): TrackerController {
     }
 
     applyTracker(next);
+    setReadError(null);
 
     if (!isKnownRef.current) {
       isKnownRef.current = true;
       setIsKnown(true);
-      // drop the message from the failed first read
-      setError(null);
     }
   }
 
@@ -94,12 +95,12 @@ export function useTrackerController(isSignedIn: boolean): TrackerController {
         }
 
         if (!response.ok) {
-          setError(response.message);
+          setReadError(response.message);
           return trackerRef.current;
         }
 
         if (response.kind !== 'tracker') {
-          setError('Unexpected extension response.');
+          setReadError('Unexpected extension response.');
           return trackerRef.current;
         }
 
@@ -151,12 +152,12 @@ export function useTrackerController(isSignedIn: boolean): TrackerController {
       setIsLoading(false);
 
       if (!response.ok) {
-        setError(response.message);
+        setReadError(response.message);
         return;
       }
 
       if (response.kind !== 'tracker') {
-        setError('Unexpected extension response.');
+        setReadError('Unexpected extension response.');
         return;
       }
 
@@ -187,7 +188,8 @@ export function useTrackerController(isSignedIn: boolean): TrackerController {
       isKnownRef.current = false;
       setIsKnown(false);
       setIsLoading(true);
-      setError(null);
+      setReadError(null);
+      setActionError(null);
     };
   }, [isSignedIn, refresh]);
 
@@ -207,13 +209,14 @@ export function useTrackerController(isSignedIn: boolean): TrackerController {
 
   const runMutation = useCallback(async (request: InternalExtensionRequest) => {
     setIsBusy(true);
-    setError(null);
+    setReadError(null);
+    setActionError(null);
 
     const response = await sendExtensionRequest(request);
     setIsBusy(false);
 
     if (!response.ok) {
-      setError(response.message);
+      setActionError(response.message);
       return false;
     }
 
@@ -262,7 +265,8 @@ export function useTrackerController(isSignedIn: boolean): TrackerController {
   const discard = useCallback((trackerId: string) => runMutation({ type: 'DISCARD_LIVE_TRACKER', trackerId }), [runMutation]);
 
   const clearError = useCallback(() => {
-    setError(null);
+    setReadError(null);
+    setActionError(null);
   }, []);
 
   // signed-out callers never see state left over from the previous session
@@ -271,7 +275,7 @@ export function useTrackerController(isSignedIn: boolean): TrackerController {
     isKnown: isSignedIn && isKnown,
     isLoading: isSignedIn && isLoading,
     isBusy,
-    error: isSignedIn ? error : null,
+    error: isSignedIn ? (actionError ?? readError) : null,
     refresh,
     loadProjects,
     start,

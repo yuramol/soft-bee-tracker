@@ -67,7 +67,8 @@ test('refuses to save a covered form with the Enter key', async ({ backend, page
   await page.setViewportSize({ width: 800, height: 360 });
   const panel = await openTimer(page, backend);
   await panel.getByRole('button', { name: content.liveWidget.stopAndSave }).click();
-  await panel.getByLabel(content.finishDialog.descriptionLabel).click();
+  // Not the description: Enter adds a line there instead of saving.
+  await panel.getByLabel(content.finishDialog.durationLabel).click();
   await waitForCover(panel, 'clear');
 
   await disguisePanel(page, DISGUISES[0]);

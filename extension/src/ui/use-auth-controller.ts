@@ -18,7 +18,9 @@ interface AuthControllerOptions {
 export function useAuthController(options?: AuthControllerOptions): AuthController {
   const verify = Boolean(options?.verify);
   const [state, setState] = useState<AuthState | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // kept apart: the next auth update clears a read error, but must not hide why an action failed
+  const [readError, setReadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const revisionRef = useRef(0);
 
   const apply = useCallback((next: AuthState, revision: number) => {
@@ -28,6 +30,7 @@ export function useAuthController(options?: AuthControllerOptions): AuthControll
 
     revisionRef.current = revision;
     setState(next);
+    setReadError(null);
   }, []);
 
   useEffect(() => {
@@ -57,12 +60,12 @@ export function useAuthController(options?: AuthControllerOptions): AuthControll
       }
 
       if (!response.ok) {
-        setError(response.message);
+        setReadError(response.message);
         return;
       }
 
       if (response.kind !== 'auth') {
-        setError('Unexpected extension response.');
+        setReadError('Unexpected extension response.');
         return;
       }
 
@@ -76,30 +79,32 @@ export function useAuthController(options?: AuthControllerOptions): AuthControll
   }, [apply, verify]);
 
   async function login(): Promise<void> {
-    setError(null);
+    setReadError(null);
+    setActionError(null);
     const response = await sendExtensionRequest({ type: 'OPEN_LOGIN' });
 
     if (!response.ok) {
-      setError(response.message);
+      setActionError(response.message);
     }
   }
 
   async function logout(): Promise<void> {
-    setError(null);
+    setReadError(null);
+    setActionError(null);
     const response = await sendExtensionRequest({ type: 'CLEAR_SESSION' });
 
     if (!response.ok) {
-      setError(response.message);
+      setActionError(response.message);
       return;
     }
 
     if (response.kind !== 'auth') {
-      setError('Unexpected extension response.');
+      setActionError('Unexpected extension response.');
       return;
     }
 
     apply(response.state, response.revision);
   }
 
-  return { state, error, login, logout };
+  return { state, error: actionError ?? readError, login, logout };
 }

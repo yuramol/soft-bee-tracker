@@ -136,6 +136,7 @@ export function Panel({ port, initialFrame }: PanelProps) {
 
   function handleDiscardClick() {
     void (async () => {
+      tracker.clearError();
       const active = await tracker.refresh({ silent: true });
 
       if (!active) {

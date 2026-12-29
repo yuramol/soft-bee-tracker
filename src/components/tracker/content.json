@@ -54,6 +54,8 @@
     "stopAndSave": "Stop and save",
     "discardLabel": "Discard timer",
     "discardTooltip": "Discard",
+    "stoppedElsewhere": "This timer was already stopped somewhere else.",
+    "checkFailed": "Couldn't check the timer. Try again.",
     "discardDialog": {
       "title": "Discard this timer?",
       "newDescription": "The {duration} tracked on {project} won't be saved.",
