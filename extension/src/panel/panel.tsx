@@ -39,6 +39,11 @@ export function Panel({ port, initialFrame }: PanelProps) {
   const isFinishOpen = finishTrackerId !== null;
   const isDiscardOpen = discardTrackerId !== null;
 
+  // a new timer needs a signed-in user and no active timer
+  if (isStartOpen && (!isSignedIn || activeTrackerId !== null)) {
+    setIsStartOpen(false);
+  }
+
   // close the dialog once its timer is gone. only hiding it would bring it back for a later timer
   if (finishTrackerId !== null && finishTrackerId !== activeTrackerId) {
     setFinishTrackerId(null);

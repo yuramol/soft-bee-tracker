@@ -19,7 +19,7 @@ yarn workspace soft-bee-tracker-extension build
 6. Select the `extension/dist` folder.
 7. Open the extension popup and choose **Log in**. Sign in on the site. The tab should land on `/extension/auth` and say the extension is connected.
 8. Open any other page. The button sits at the bottom right. Click it to open the tracker strip.
-9. Choose **Start**, pick a project, and optionally add a description. Use **Pause** / **Continue**, then **Stop** to review and save the entry.
+9. Choose **Start**, pick a project, and optionally add a description. Use **Pause timer** / **Resume timer**, then **Stop and save** to review and save the entry.
 
 ### Shared-dev build (Vercel preview)
 
@@ -55,7 +55,7 @@ A website can still remove, move or cover the button, or draw a fake one.
 
 The site keeps its refresh token in its own cookies. `/extension/auth` asks the server for a one-time sign-in hash, and the extension exchanges that for a separate session in `chrome.storage.local`. Each side refreshes its own token.
 
-**Log out** in the popup revokes only the extension session. Inside the extension only the popup can log out; the site can also ask for it, which is how `/extension/auth` signs out a refused agent. Signing out on the website does not sign the extension out, and the other way around.
+**Log out** in the popup revokes only the extension session, so the website stays signed in. Inside the extension only the popup can log out. The site can also ask for it: signing out on the website signs the extension out too, and `/extension/auth` does the same for a refused agent.
 
 Agent accounts can't use the extension. `/extension/auth` refuses an agent and signs the extension out, and the extension drops an agent session if it ever holds one.
 

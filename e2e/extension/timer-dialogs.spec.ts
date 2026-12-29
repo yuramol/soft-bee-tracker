@@ -39,6 +39,33 @@ for (const surface of SURFACES) {
     expect(backend.mutations).toEqual([expect.objectContaining({ action: 'finish', durationMinutes: 30 })]);
   });
 
+  test(`${surface.name}: the start dialog closes when a timer starts elsewhere`, async ({ backend, page, popupUrl }) => {
+    const view = await surface.open(page, popupUrl);
+    const dialog = await openStartDialog(view);
+
+    backend.startTimer(FIRST_PROJECT);
+    await refocusUntil(view, () => expect(liveProject(view, FIRST_PROJECT)).toBeVisible({ timeout: 500 }));
+    await expect(dialog).toHaveCount(0);
+
+    backend.endTimer();
+    await refocusUntil(view, () => expect(view.getByText(content.fab.notTracking)).toBeVisible({ timeout: 500 }));
+    await expect(dialog).toHaveCount(0);
+  });
+
+  test(`${surface.name}: the start dialog closes when the user logs out`, async ({ context, page, popupUrl }) => {
+    const view = await surface.open(page, popupUrl);
+    const dialog = await openStartDialog(view);
+
+    const popup = await context.newPage();
+    await popup.goto(popupUrl);
+    await popup.getByRole('button', { name: content.popup.logout }).click();
+    await expect(popup.getByRole('button', { name: content.popup.login })).toBeVisible();
+    await page.bringToFront();
+
+    await expect(dialog).toHaveCount(0);
+    await expect(view.getByRole('button', { name: content.fab.login })).toBeVisible();
+  });
+
   for (const action of actions) {
     test.describe(`${surface.name}: ${action.name} dialog`, () => {
       test('acts on the active timer', async ({ backend, page, popupUrl }) => {
@@ -106,6 +133,20 @@ async function openFloatingButton(page: Page): Promise<View> {
 async function openPopup(page: Page, popupUrl: string): Promise<View> {
   await page.goto(popupUrl);
   return page;
+}
+
+async function openStartDialog(view: View): Promise<Locator> {
+  await expect(view.getByText(content.fab.notTracking)).toBeVisible();
+
+  if ('parentFrame' in view) {
+    await settlePanel(view);
+  }
+
+  await view.getByRole('button', { name: content.fab.start, exact: true }).click();
+
+  const dialog = view.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  return dialog;
 }
 
 async function openDialog(view: View, action: DialogAction): Promise<Locator> {
