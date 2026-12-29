@@ -188,7 +188,8 @@
   }
 }
 
-.dock[data-side='start'] .panel-frame:not([data-kind='dialog']),
+/* Skips a hidden frame. It would play the animation unseen, and the panel would then pop in without it. */
+.dock[data-side='start'] .panel-frame:not([data-kind='dialog'], [data-ready='false']),
 .dock[data-side='start'] .panel-blocked {
   animation-name: slide-in-start;
 }

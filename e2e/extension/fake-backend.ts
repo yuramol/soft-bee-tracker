@@ -17,6 +17,7 @@ export async function startFakeBackend(): Promise<FakeBackend> {
   let activeTimer: TrackerRow | null = null;
   let clockSkewMs = 0;
   let areTimerReadsFailing = false;
+  let responseDelayMs = 0;
 
   function startTimer(projectName: string): string {
     const sequence = projects.length + 1;
@@ -140,8 +141,20 @@ export async function startFakeBackend(): Promise<FakeBackend> {
   }
 
   const server = createServer((request, response) => {
-    handleRequest(request, response).catch((error: Error) => sendJson(response, 500, { message: error.message }));
+    void respond(request, response);
   });
+
+  async function respond(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    if (responseDelayMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, responseDelayMs));
+    }
+
+    try {
+      await handleRequest(request, response);
+    } catch (error) {
+      sendJson(response, 500, { message: error instanceof Error ? error.message : 'The fake backend failed' });
+    }
+  }
 
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
 
@@ -154,6 +167,9 @@ export async function startFakeBackend(): Promise<FakeBackend> {
     },
     setTimerReadsFailing: (isFailing) => {
       areTimerReadsFailing = isFailing;
+    },
+    setResponseDelay: (delayMs) => {
+      responseDelayMs = delayMs;
     },
     endTimer: () => {
       activeTimer = null;
@@ -270,6 +286,8 @@ export interface FakeBackend {
   setClockSkew: (skewMs: number) => void;
   /** Makes every timer read fail with TIMER_READ_ERROR, as when the network is down. */
   setTimerReadsFailing: (isFailing: boolean) => void;
+  /** Makes every answer wait, as on a slow connection. */
+  setResponseDelay: (delayMs: number) => void;
   /** Ends the active timer, as if done on the website. */
   endTimer: () => void;
   /** Pauses or resumes the active timer, as if done on the website. */

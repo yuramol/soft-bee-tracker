@@ -18,6 +18,8 @@ import { sendPanelMessage } from './host-connection';
 import { useCoverGuard } from './use-cover-guard';
 
 const HIDE_NOTE_ID = 'soft-bee-tracker-hide-note';
+// How long the panel may stay hidden while it loads. After that it shows a loading text, so a click never seems ignored.
+const LOADING_REVEAL_MS = 600;
 const REFUSAL_MESSAGES = { covered: content.fab.covered, early: content.fab.early };
 
 interface PanelProps {
@@ -36,8 +38,17 @@ export function Panel({ port, initialFrame }: PanelProps) {
   const [discardTrackerId, setDiscardTrackerId] = useState<string | null>(null);
   const stripRef = useRef<HTMLElement | null>(null);
   const activeTrackerId = tracker.tracker?.id ?? null;
+  const project = useProjectName(tracker.tracker?.projectId ?? null, tracker.loadProjects);
+  const isContentReady = authError !== null || (state !== null && !tracker.isLoading && (tracker.tracker === null || project.isLoaded));
+  // Stays true after the first load, so later changes never bring the loading text back.
+  const [isSettled, setIsSettled] = useState(isContentReady);
+  const isRevealDue = useDelayPassed(LOADING_REVEAL_MS);
   const isFinishOpen = finishTrackerId !== null;
   const isDiscardOpen = discardTrackerId !== null;
+
+  if (isContentReady && !isSettled) {
+    setIsSettled(true);
+  }
 
   // a new timer needs a signed-in user and no active timer
   if (isStartOpen && (!isSignedIn || activeTrackerId !== null)) {
@@ -58,7 +69,8 @@ export function Panel({ port, initialFrame }: PanelProps) {
   const isDialogShown = isDialogOpen && frame.kind === 'dialog';
   const isStripHidden = isDialogOpen || frame.kind === 'dialog';
 
-  useReportedLayout(port, stripRef, isDialogOpen);
+  // Each loading step has its own width. Shown one by one, they make the panel blink and jump sideways.
+  useReportedLayout(port, stripRef, isDialogOpen, isSettled || isRevealDue);
 
   const refusal = useCoverGuard(getShownSurface(isDialogShown, isStripHidden));
   const notice = refusal ? REFUSAL_MESSAGES[refusal] : (authError ?? tracker.error);
@@ -183,10 +195,10 @@ export function Panel({ port, initialFrame }: PanelProps) {
         state={state}
         error={notice}
         tracker={tracker.tracker}
+        projectName={project.name}
         isTrackerKnown={tracker.isKnown}
-        isLoadingTracker={tracker.isLoading}
+        isLoadingTracker={!isSettled || tracker.isLoading}
         isBusy={tracker.isBusy}
-        loadProjects={tracker.loadProjects}
         onLogin={handleLoginClick}
         onRetry={handleRetryClick}
         onStart={handleStartOpenClick}
@@ -239,10 +251,10 @@ function TrackerStrip({
   state,
   error,
   tracker,
+  projectName,
   isTrackerKnown,
   isLoadingTracker,
   isBusy,
-  loadProjects,
   onLogin,
   onRetry,
   onStart,
@@ -270,10 +282,10 @@ function TrackerStrip({
         <StripBody
           state={state}
           tracker={tracker}
+          projectName={projectName}
           isTrackerKnown={isTrackerKnown}
           isLoadingTracker={isLoadingTracker}
           isBusy={isBusy}
-          loadProjects={loadProjects}
           onLogin={onLogin}
           onRetry={onRetry}
           onStart={onStart}
@@ -299,10 +311,10 @@ function TrackerStrip({
 function StripBody({
   state,
   tracker,
+  projectName,
   isTrackerKnown,
   isLoadingTracker,
   isBusy,
-  loadProjects,
   onLogin,
   onRetry,
   onStart,
@@ -310,6 +322,10 @@ function StripBody({
   onStop,
   onDiscard
 }: StripBodyProps) {
+  if (isLoadingTracker) {
+    return <p className='status'>{content.fab.loadingTracker}</p>;
+  }
+
   if (state === null) {
     return <p className='status'>{content.fab.checking}</p>;
   }
@@ -329,16 +345,12 @@ function StripBody({
     );
   }
 
-  if (isLoadingTracker) {
-    return <p className='status'>{content.fab.loadingTracker}</p>;
-  }
-
   if (tracker) {
     return (
       <ActiveTrackerStrip
         tracker={tracker}
+        projectName={projectName}
         isBusy={isBusy}
-        loadProjects={loadProjects}
         onPauseResume={onPauseResume}
         onStop={onStop}
         onDiscard={onDiscard}
@@ -374,12 +386,11 @@ function StripBody({
   );
 }
 
-function ActiveTrackerStrip({ tracker, isBusy, onPauseResume, onStop, onDiscard, loadProjects }: ActiveTrackerStripProps) {
+function ActiveTrackerStrip({ tracker, projectName, isBusy, onPauseResume, onStop, onDiscard }: ActiveTrackerStripProps) {
   const pauseResumeButton = usePauseResumeButton(tracker, onPauseResume);
   const isRunning = tracker.liveStatus === 'start';
   const now = useNow(isRunning);
   const elapsedSeconds = getLiveElapsedSeconds(tracker, now);
-  const projectName = useProjectName(tracker.projectId, loadProjects);
   const title = tracker.description?.trim() || projectName;
 
   return (
@@ -443,7 +454,7 @@ function DiscardConfirm({ tracker, loadProjects, isBusy, notice, onConfirm, onCl
   const isRunning = tracker.liveStatus === 'start';
   const now = useNow(isRunning);
   const elapsedSeconds = getLiveElapsedSeconds(tracker, now);
-  const projectName = useProjectName(tracker.projectId, loadProjects);
+  const { name: projectName } = useProjectName(tracker.projectId, loadProjects);
 
   const description =
     tracker.durationMinutes > 0
@@ -521,27 +532,28 @@ function CloseIcon() {
   );
 }
 
-function useProjectName(projectId: string, loadProjects: () => Promise<TrackerProject[]>): string {
-  const [projectName, setProjectName] = useState(content.fallbackProjectName);
+function useProjectName(projectId: string | null, loadProjects: () => Promise<TrackerProject[]>): ProjectName {
+  const [loaded, setLoaded] = useState<LoadedProjectName | null>(null);
 
   useEffect(() => {
+    if (projectId === null) {
+      return;
+    }
+
     let isCurrent = true;
+
+    function applyName(id: string, name: string) {
+      if (isCurrent) {
+        setLoaded({ projectId: id, name });
+      }
+    }
 
     void loadProjects()
       .then((projects) => {
-        if (!isCurrent) {
-          return;
-        }
-
-        const project = projects.find((item) => item.id === projectId);
-        setProjectName(project?.name ?? content.fallbackProjectName);
+        applyName(projectId, projects.find((item) => item.id === projectId)?.name ?? content.fallbackProjectName);
       })
       .catch(() => {
-        if (!isCurrent) {
-          return;
-        }
-
-        setProjectName(content.fallbackProjectName);
+        applyName(projectId, content.fallbackProjectName);
       });
 
     return () => {
@@ -549,7 +561,12 @@ function useProjectName(projectId: string, loadProjects: () => Promise<TrackerPr
     };
   }, [loadProjects, projectId]);
 
-  return projectName;
+  // A name loaded for another project does not count.
+  if (loaded === null || loaded.projectId !== projectId) {
+    return { name: content.fallbackProjectName, isLoaded: false };
+  }
+
+  return { name: loaded.name, isLoaded: true };
 }
 
 function useFrameState(port: chrome.runtime.Port, initialFrame: PanelFrameState): PanelFrameState {
@@ -571,14 +588,30 @@ function useFrameState(port: chrome.runtime.Port, initialFrame: PanelFrameState)
   return frame;
 }
 
-/** Tells the content script how large the iframe must be. */
-function useReportedLayout(port: chrome.runtime.Port, stripRef: { current: HTMLElement | null }, isDialogOpen: boolean) {
+function useDelayPassed(delayMs: number): boolean {
+  const [hasPassed, setHasPassed] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setHasPassed(true), delayMs);
+    return () => window.clearTimeout(timer);
+  }, [delayMs]);
+
+  return hasPassed;
+}
+
+/** Tells the content script how large the iframe must be. The iframe stays hidden until the first report. */
+function useReportedLayout(
+  port: chrome.runtime.Port,
+  stripRef: { current: HTMLElement | null },
+  isDialogOpen: boolean,
+  isRevealed: boolean
+) {
   const reportedRef = useRef('');
 
   function report() {
     const strip = stripRef.current;
 
-    if (!strip) {
+    if (!strip || !isRevealed) {
       return;
     }
 
@@ -637,10 +670,10 @@ interface TrackerStripProps {
   state: AuthState | null;
   error: string | null;
   tracker: Tracker | null;
+  projectName: string;
   isTrackerKnown: boolean;
   isLoadingTracker: boolean;
   isBusy: boolean;
-  loadProjects: () => Promise<TrackerProject[]>;
   onLogin: () => void;
   onRetry: () => void;
   onStart: () => void;
@@ -656,10 +689,10 @@ interface TrackerStripProps {
 interface StripBodyProps {
   state: AuthState | null;
   tracker: Tracker | null;
+  projectName: string;
   isTrackerKnown: boolean;
   isLoadingTracker: boolean;
   isBusy: boolean;
-  loadProjects: () => Promise<TrackerProject[]>;
   onLogin: () => void;
   onRetry: () => void;
   onStart: () => void;
@@ -670,8 +703,8 @@ interface StripBodyProps {
 
 interface ActiveTrackerStripProps {
   tracker: Tracker;
+  projectName: string;
   isBusy: boolean;
-  loadProjects: () => Promise<TrackerProject[]>;
   onPauseResume: (shown: Tracker) => void;
   onStop: () => void;
   onDiscard: () => void;
@@ -684,4 +717,15 @@ interface DiscardConfirmProps {
   notice: string | null;
   onConfirm: () => void;
   onClose: () => void;
+}
+
+interface ProjectName {
+  name: string;
+  // true after a failed load too, and then the name is the fallback
+  isLoaded: boolean;
+}
+
+interface LoadedProjectName {
+  projectId: string;
+  name: string;
 }
