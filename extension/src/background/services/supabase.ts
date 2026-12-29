@@ -1,6 +1,15 @@
-import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
+import {
+  createClient,
+  isAuthApiError,
+  isAuthRetryableFetchError,
+  isAuthSessionMissingError,
+  type AuthError,
+  type Session,
+  type SupabaseClient
+} from '@supabase/supabase-js';
 
 import { extensionAuthStorage } from '../../infrastructure/storage';
+import { readClockOffsetMs, setClockOffsetMs } from '../../lib/server-clock';
 import { EXTENSION_AUTH_PATH } from '../../messaging/bridge';
 import { isAgentAccessToken } from '../../shared/agent-session';
 import { formatFullName } from '../../shared/display-name';
@@ -36,7 +45,8 @@ export function getExtensionClient(config: ExtensionConfig): SupabaseClient {
         detectSessionInUrl: false,
         // MV3 can kill the worker while navigator.locks is held, which stalls later auth calls.
         lock: withoutAuthLock
-      }
+      },
+      global: { fetch: fetchAndReadClock }
     });
   }
 
@@ -87,26 +97,33 @@ export async function resolveAuthState(supabase: SupabaseClient, session: Sessio
  * Verifies the stored access token instead of trusting chrome.storage alone.
  * Prefers getClaims() (JWT signature / expiry). Falls back to getUser() against
  * the Auth server when claims cannot be verified locally.
+ * Signs out only when the server rejects the session. An outage keeps it.
  */
 export async function verifyAuthState(supabase: SupabaseClient): Promise<AuthState> {
-  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  const session = await readStoredSession(supabase);
 
-  if (sessionError || !sessionData.session || isAgentAccessToken(sessionData.session.access_token)) {
+  if (!session || isAgentAccessToken(session.access_token)) {
     return { status: 'signed-out', email: null, displayName: null };
   }
 
   const { data: claimsData, error: claimsError } = await supabase.auth.getClaims();
 
   if (!claimsError && claimsData?.claims) {
-    const email = claimsData.claims.email ?? sessionData.session.user.email ?? null;
-    return attachDisplayName(supabase, sessionData.session.user.id, email);
+    const email = claimsData.claims.email ?? session.user.email ?? null;
+    return attachDisplayName(supabase, session.user.id, email);
   }
 
   const { data: userData, error: userError } = await supabase.auth.getUser();
 
-  if (userError || !userData.user) {
+  if (userError && isSessionRejected(userError)) {
+    // signOut deletes the stored session even when its own request fails, so nothing else may get here.
     await supabase.auth.signOut({ scope: 'local' });
     return { status: 'signed-out', email: null, displayName: null };
+  }
+
+  if (userError || !userData.user) {
+    // The server could not answer. Read again, because the user may have logged out while we waited.
+    return resolveAuthState(supabase, await readStoredSession(supabase));
   }
 
   return attachDisplayName(supabase, userData.user.id, userData.user.email ?? null);
@@ -129,6 +146,27 @@ export async function refreshSessionIfDue(supabase: SupabaseClient): Promise<voi
   }
 
   await supabase.auth.refreshSession();
+}
+
+/** Throws when an expired token cannot be refreshed because the server is unreachable. The session is still stored then. */
+async function readStoredSession(supabase: SupabaseClient): Promise<Session | null> {
+  const { data, error } = await supabase.auth.getSession();
+
+  if (error && isAuthRetryableFetchError(error)) {
+    throw new Error(error.message);
+  }
+
+  return data.session;
+}
+
+/** Matches codes, not 401/403, because a proxy or a wrong API key returns those too. */
+function isSessionRejected(error: AuthError): boolean {
+  // supabase-js reports the server's session_not_found as a missing session
+  if (isAuthSessionMissingError(error)) {
+    return true;
+  }
+
+  return isAuthApiError(error) && SESSION_REJECTED_CODES.has(error.code ?? '');
 }
 
 async function attachDisplayName(supabase: SupabaseClient, userId: string, email: string | null): Promise<AuthState> {
@@ -166,13 +204,30 @@ function readEnv(value: string | undefined): string {
   return value?.trim() ?? '';
 }
 
+/** Reads the server time from database responses only. Auth keys may come from a cache, with an old Date. */
+async function fetchAndReadClock(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const response = await fetch(input, init);
+
+  if (response.url.includes(DATABASE_API_PATH)) {
+    const offset = readClockOffsetMs(response.headers.get('date'), Date.now());
+
+    if (offset !== null) {
+      setClockOffsetMs(offset);
+    }
+  }
+
+  return response;
+}
+
 function withoutAuthLock<R>(name: string, acquireTimeout: number, fn: () => Promise<R>): Promise<R> {
   void name;
   void acquireTimeout;
   return fn();
 }
 
+const DATABASE_API_PATH = '/rest/v1/';
 const REFRESH_BEFORE_EXPIRY_MS = 20 * 60 * 1000;
+const SESSION_REJECTED_CODES: ReadonlySet<string> = new Set(['bad_jwt', 'user_not_found', 'session_expired', 'user_banned']);
 
 interface UserNameRow {
   first_name: string;

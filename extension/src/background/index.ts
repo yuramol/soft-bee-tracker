@@ -1,6 +1,7 @@
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 
 import { forgetSharedWebsiteSession, moveFabSettings, protectSessionStorage } from '../infrastructure/storage';
+import { getClockOffsetMs } from '../lib/server-clock';
 import { APP_ORIGINS } from '../messaging/bridge';
 import { readExternalClearSession, readExternalStoreSession } from '../messaging/external-session';
 import { readInternalRequest } from '../messaging/messaging';
@@ -92,9 +93,13 @@ async function readVerifiedAuthState(supabase: SupabaseClient): Promise<AuthStat
   return state;
 }
 
-/** Extension pages get the full message. Tabs share a process with the website, so they get two flags. */
+/**
+ * Extension pages get the full message. Tabs share a process with the website, so they get two flags.
+ * Resolves once the messages are sent, not delivered: a frozen tab, or a panel inside one, does not answer until it wakes up.
+ */
 async function broadcast(message: ExtensionBroadcast): Promise<void> {
-  await Promise.all([notifyExtensionPages(message), notifyTabs()]);
+  void notifyExtensionPages(message);
+  await notifyTabs();
 }
 
 async function notifyExtensionPages(message: ExtensionBroadcast): Promise<void> {
@@ -115,19 +120,19 @@ async function notifyTabs(): Promise<void> {
   const state = await readButtonState(getExtensionClient(config));
   const message: ButtonStateChangedMessage = { type: 'BUTTON_STATE_CHANGED', state };
 
-  await Promise.all(
-    tabs.map(async (tab) => {
-      if (tab.id === undefined) {
-        return;
-      }
+  for (const tab of tabs) {
+    if (tab.id !== undefined) {
+      void notifyTab(tab.id, message);
+    }
+  }
+}
 
-      try {
-        await chrome.tabs.sendMessage(tab.id, message);
-      } catch {
-        // The tab has no content script (chrome://, or the extension is still loading).
-      }
-    })
-  );
+async function notifyTab(tabId: number, message: ButtonStateChangedMessage): Promise<void> {
+  try {
+    await chrome.tabs.sendMessage(tabId, message);
+  } catch {
+    // The tab has no content script (chrome://, or the extension is still loading).
+  }
 }
 
 async function readButtonState(supabase: SupabaseClient): Promise<ButtonState> {
@@ -186,13 +191,18 @@ async function broadcastAuth(state: AuthState, revision: number): Promise<void> 
 }
 
 function trackerSuccess(tracker: Tracker | null): TrackerSuccessResponse {
-  return { ok: true, kind: 'tracker', tracker, revision: trackerEpoch };
+  return { ok: true, kind: 'tracker', tracker, revision: trackerEpoch, clockOffsetMs: getClockOffsetMs() };
 }
 
 async function publishTracker(tracker: Tracker | null): Promise<void> {
   trackerEpoch += 1;
   rememberTracker(tracker);
-  const message: TrackerStateChangedMessage = { type: 'TRACKER_STATE_CHANGED', tracker, revision: trackerEpoch };
+  const message: TrackerStateChangedMessage = {
+    type: 'TRACKER_STATE_CHANGED',
+    tracker,
+    revision: trackerEpoch,
+    clockOffsetMs: getClockOffsetMs()
+  };
   await broadcast(message);
 }
 
@@ -246,16 +256,11 @@ async function syncActiveTracker(supabase: SupabaseClient, options?: { forceBroa
 async function storeSession(supabase: SupabaseClient, tokenHash: string): Promise<ExtensionResponse> {
   await extensionAuthReady;
 
-  const { data: existing } = await supabase.auth.getSession();
-
-  if (existing.session) {
-    // Re-connecting replaces this extension session. local scope revokes only
-    // that session, so the website stays signed in.
-    await supabase.auth.signOut({ scope: 'local' });
-  }
+  const { data: previous } = await supabase.auth.getSession();
 
   // The hash is single-use. verifyOtp mints a refresh token that belongs to the
   // extension, so later refreshes do not rotate the website session.
+  // It replaces the stored session only on success, so a failed re-connect keeps the old one.
   const { data, error } = await supabase.auth.verifyOtp({
     token_hash: tokenHash,
     type: 'magiclink'
@@ -265,7 +270,15 @@ async function storeSession(supabase: SupabaseClient, tokenHash: string): Promis
     return { ok: false, message: extensionMessages.sessionRejected };
   }
 
-  if (await dropAgentSession(supabase)) {
+  const isAgent = await dropAgentSession(supabase);
+
+  if (previous.session) {
+    // auth.signOut would end the new session. This revokes only the replaced one, so the website
+    // stays signed in. Best-effort: the extension no longer holds the old tokens.
+    await supabase.auth.admin.signOut(previous.session.access_token, 'local');
+  }
+
+  if (isAgent) {
     return { ok: false, message: extensionMessages.agentRefused };
   }
 

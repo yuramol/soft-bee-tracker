@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 
+import { getServerNow } from '../lib/server-clock';
+
+/** Server time, updated every second. */
 export function useNow(isEnabled: boolean): Date {
-  const [now, setNow] = useState(() => new Date());
+  const [now, setNow] = useState(() => getServerNow());
 
   useEffect(() => {
     if (!isEnabled) {
@@ -9,7 +12,7 @@ export function useNow(isEnabled: boolean): Date {
     }
 
     const timer = window.setInterval(() => {
-      setNow(new Date());
+      setNow(getServerNow());
     }, 1000);
 
     return () => {

@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { readExternalClearSession, readExternalStoreSession } from '../../../extension/src/messaging/external-session';
+import { readExternalClearSession, readExternalStoreSession } from './external-session';
 
 const ORIGINS = ['http://localhost:3000', 'http://127.0.0.1:3000'] as const;
 const TOKEN_HASH = 'extension-grant-token-hash';

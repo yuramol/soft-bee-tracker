@@ -4,7 +4,7 @@ import { extensionMessages } from '../../extension/src/shared/messages';
 import content from '../../extension/src/ui/content.json';
 import { SITE_ORIGIN } from './environment';
 import { expect, test } from './fixtures';
-import { openPanel, settlePanel, waitForCover } from './floating-button';
+import { openPanel, settleDialog, settlePanel } from './floating-button';
 
 const FIRST_PROJECT = 'First project';
 const SECOND_PROJECT = 'Second project';
@@ -15,10 +15,29 @@ const SURFACES: Surface[] = [
 ];
 
 for (const surface of SURFACES) {
+  const saveAction: DialogAction = {
+    name: 'save',
+    mutation: 'finish',
+    openLabel: content.liveWidget.stopAndSave,
+    confirmLabel: content.finishDialog.submitButton
+  };
   const actions: DialogAction[] = [
-    { name: 'save', mutation: 'finish', openLabel: content.liveWidget.stopAndSave, confirmLabel: content.finishDialog.submitButton },
+    saveAction,
     { name: 'discard', mutation: 'discard', openLabel: content.liveWidget.discardLabel, confirmLabel: surface.discardLabel }
   ];
+
+  test(`${surface.name}: saves the server's duration when the computer clock is an hour fast`, async ({ backend, page, popupUrl }) => {
+    backend.setClockSkew(-60 * 60_000);
+    backend.startTimer(FIRST_PROJECT);
+    const view = await surface.open(page, popupUrl);
+    const dialog = await openDialog(view, saveAction);
+
+    await confirm(dialog, saveAction);
+
+    await expect(dialog).toHaveCount(0);
+    // the fake timer starts with 30 minutes already counted
+    expect(backend.mutations).toEqual([expect.objectContaining({ action: 'finish', durationMinutes: 30 })]);
+  });
 
   for (const action of actions) {
     test.describe(`${surface.name}: ${action.name} dialog`, () => {
@@ -102,7 +121,7 @@ async function openDialog(view: View, action: DialogAction): Promise<Locator> {
   await expect(dialog).toBeVisible();
 
   if ('parentFrame' in view) {
-    await waitForCover(view, 'clear');
+    await settleDialog(view);
   }
 
   return dialog;

@@ -158,8 +158,7 @@ function readSessionClearer(): ExtensionSessionClearer | null {
 
 // The extension installs these on window. The property is untyped at that boundary.
 function readPageFunction<T>(key: string): T | null {
-  const page = window as Window & Record<string, unknown>;
-  const fn = page[key];
+  const fn: unknown = Reflect.get(window, key);
 
   if (typeof fn !== 'function') {
     return null;

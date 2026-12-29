@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { setClockOffsetMs } from '../lib/server-clock';
 import { isTrackerStateChanged, sendExtensionRequest } from '../messaging/messaging';
 import type { FinishLiveTrackerInput, StartLiveTrackerInput, Tracker, TrackerProject } from '../shared/tracker';
-import type { InternalExtensionRequest } from '../shared/types';
+import type { InternalExtensionRequest, TrackerStateChangedMessage, TrackerSuccessResponse } from '../shared/types';
 
 interface TrackerController {
   tracker: Tracker | null;
@@ -14,9 +15,9 @@ interface TrackerController {
   refresh: (options?: RefreshOptions) => Promise<Tracker | null>;
   loadProjects: () => Promise<TrackerProject[]>;
   start: (input: StartLiveTrackerInput) => Promise<boolean>;
-  pause: () => Promise<boolean>;
-  resume: () => Promise<boolean>;
-  // finish and discard take the id the user confirmed. the active timer can change while a dialog is open
+  // these take the id of the timer the user saw. the active timer can change before they act on it
+  pause: (trackerId: string) => Promise<boolean>;
+  resume: (trackerId: string) => Promise<boolean>;
   finish: (input: FinishLiveTrackerInput) => Promise<boolean>;
   discard: (trackerId: string) => Promise<boolean>;
   clearError: () => void;
@@ -43,12 +44,13 @@ export function useTrackerController(isSignedIn: boolean): TrackerController {
     setTracker(next);
   }
 
-  function applyTrackerRevision(next: Tracker | null, revision: number) {
+  function applyTrackerUpdate({ tracker: next, revision, clockOffsetMs }: TrackerStateChangedMessage | TrackerSuccessResponse) {
     if (revision < trackerRevisionRef.current) {
       return;
     }
 
     trackerRevisionRef.current = revision;
+    setClockOffsetMs(clockOffsetMs);
 
     if (!isSignedInRef.current) {
       applyTracker(null);
@@ -99,7 +101,7 @@ export function useTrackerController(isSignedIn: boolean): TrackerController {
           return trackerRef.current;
         }
 
-        applyTrackerRevision(response.tracker, response.revision);
+        applyTrackerUpdate(response);
         return trackerRef.current;
       })();
 
@@ -123,7 +125,7 @@ export function useTrackerController(isSignedIn: boolean): TrackerController {
         return;
       }
 
-      applyTrackerRevision(message.tracker, message.revision);
+      applyTrackerUpdate(message);
 
       if (isSignedIn) {
         setIsLoading(false);
@@ -156,7 +158,7 @@ export function useTrackerController(isSignedIn: boolean): TrackerController {
         return;
       }
 
-      applyTrackerRevision(response.tracker, response.revision);
+      applyTrackerUpdate(response);
     });
 
     function handleVisibilityChange() {
@@ -214,7 +216,7 @@ export function useTrackerController(isSignedIn: boolean): TrackerController {
     }
 
     if (response.kind === 'tracker') {
-      applyTrackerRevision(response.tracker, response.revision);
+      applyTrackerUpdate(response);
     }
 
     return true;
@@ -222,25 +224,9 @@ export function useTrackerController(isSignedIn: boolean): TrackerController {
 
   const start = useCallback((input: StartLiveTrackerInput) => runMutation({ type: 'START_LIVE_TRACKER', input }), [runMutation]);
 
-  const pause = useCallback(async () => {
-    const current = trackerRef.current;
+  const pause = useCallback((trackerId: string) => runMutation({ type: 'PAUSE_LIVE_TRACKER', trackerId }), [runMutation]);
 
-    if (!current) {
-      return false;
-    }
-
-    return runMutation({ type: 'PAUSE_LIVE_TRACKER', trackerId: current.id });
-  }, [runMutation]);
-
-  const resume = useCallback(async () => {
-    const current = trackerRef.current;
-
-    if (!current) {
-      return false;
-    }
-
-    return runMutation({ type: 'RESUME_LIVE_TRACKER', trackerId: current.id });
-  }, [runMutation]);
+  const resume = useCallback((trackerId: string) => runMutation({ type: 'RESUME_LIVE_TRACKER', trackerId }), [runMutation]);
 
   const finish = useCallback(
     ({ trackerId, entry }: FinishLiveTrackerInput) => runMutation({ type: 'FINISH_LIVE_TRACKER', trackerId, entry }),

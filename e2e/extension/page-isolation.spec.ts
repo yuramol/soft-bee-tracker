@@ -140,3 +140,37 @@ test('the panel closes on Escape, an outside click and a second click', async ({
   await clickFloatingButton(page);
   await expect.poll(() => findPanel(page)).toBeUndefined();
 });
+
+test('Enter and Space open and close the panel', async ({ page }) => {
+  await page.goto(SITE_ORIGIN);
+  await page.locator(`#${HOST_ID}`).waitFor();
+  await page.keyboard.press('Tab');
+
+  for (const key of ['Enter', 'Space']) {
+    await page.keyboard.press(key);
+    await expect.poll(() => findPanel(page)).toBeDefined();
+    await page.keyboard.press(key);
+    await expect.poll(() => findPanel(page)).toBeUndefined();
+  }
+});
+
+test('dragging the floating button does not open the panel', async ({ page }) => {
+  await page.goto(SITE_ORIGIN);
+  const host = page.locator(`#${HOST_ID}`);
+  await host.waitFor();
+  const start = await host.boundingBox();
+
+  if (!start) {
+    throw new Error('The floating button is not on the page');
+  }
+
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(start.x + start.width / 2, start.y - 150, { steps: 5 });
+  await page.mouse.up();
+
+  await expect.poll(async () => (await host.boundingBox())?.y).not.toBe(start.y);
+  // Nothing marks "still closed", so give a wrongly opened panel time to appear.
+  await page.waitForTimeout(1000);
+  expect(findPanel(page)).toBeUndefined();
+});

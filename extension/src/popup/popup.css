@@ -226,6 +226,8 @@ body {
 .icon-button svg {
   width: 20px;
   height: 20px;
+  /* Pause and Resume swap icons. Chrome drops a click when the pressed icon is gone before the release. */
+  pointer-events: none;
 }
 
 .icon-button.accent {

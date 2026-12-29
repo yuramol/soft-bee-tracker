@@ -54,6 +54,16 @@ export async function settlePanel(panel: Frame): Promise<void> {
   await waitForCover(panel, 'clear');
 }
 
+/**
+ * Waits until an open dialog accepts clicks. Chrome can call it "not visible" for a moment after it
+ * opens (SWITCH_GRACE_MS in use-cover-guard.ts), and Playwright clicks faster than any person.
+ */
+export async function settleDialog(panel: Frame): Promise<void> {
+  await expect(panel.getByRole('dialog')).toBeVisible();
+  await panel.waitForTimeout(400);
+  await waitForCover(panel, 'clear');
+}
+
 /** useCoverGuard publishes on the panel's root element whether something covers the panel. */
 export async function waitForCover(panel: Frame, status: 'clear' | 'covered'): Promise<void> {
   await expect(panel.locator('html')).toHaveAttribute('data-cover', status);

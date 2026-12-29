@@ -2,21 +2,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { TrackerRow } from '../shared/tracker';
 
-const { auth, from, rpc } = vi.hoisted(() => ({
+const { auth, createClient, from, rpc } = vi.hoisted(() => ({
   auth: {
     getSession: vi.fn(),
     signOut: vi.fn(),
     onAuthStateChange: vi.fn()
   },
+  createClient: vi.fn(),
   from: vi.fn(),
   rpc: vi.fn()
 }));
 
-vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ auth, from, rpc }) }));
+vi.mock('@supabase/supabase-js', () => ({ createClient }));
 
 const EXTENSION_ORIGIN = 'chrome-extension://soft-bee';
 const POPUP = { id: 'soft-bee', origin: EXTENSION_ORIGIN, url: `${EXTENSION_ORIGIN}/src/popup/index.html` };
 const CONTENT_SCRIPT = { id: 'soft-bee', origin: 'https://site.test', url: 'https://site.test/' };
+const WEBSITE = { origin: 'http://localhost:3000', url: 'http://localhost:3000/', frameId: 0, tab: { url: 'http://localhost:3000/' } };
 const SESSION: SessionStub = { access_token: 'header.e30.signature', user: { id: 'user-1', email: 'ada@softbee.dev' } };
 const OFFLINE = { message: 'TypeError: Failed to fetch' };
 const RUNNING = buildRow({ live_status: 'start' });
@@ -29,6 +31,7 @@ let now: number;
 describe('tracker updates from the background worker', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    createClient.mockReturnValue({ auth, from, rpc });
     now = Date.parse('2026-12-28T10:00:00Z');
     vi.spyOn(Date, 'now').mockImplementation(() => now);
     activeRow = { data: RUNNING, error: null };
@@ -118,6 +121,46 @@ describe('tracker updates from the background worker', () => {
     });
   });
 
+  describe('the clock offset', () => {
+    const HOUR_BEHIND = 'Mon, 28 Dec 2026 09:00:00 GMT';
+
+    it('comes from the last database response', async () => {
+      const { send } = await startWorker();
+
+      await respondWithDate('http://supabase.test/rest/v1/trackers', HOUR_BEHIND);
+
+      await expect(send({ type: 'GET_ACTIVE_TRACKER' })).resolves.toMatchObject({ clockOffsetMs: -60 * 60_000 });
+    });
+
+    it('ignores auth responses, which may be cached', async () => {
+      const { send } = await startWorker();
+
+      await respondWithDate('http://supabase.test/auth/v1/.well-known/jwks.json', HOUR_BEHIND);
+
+      await expect(send({ type: 'GET_ACTIVE_TRACKER' })).resolves.toMatchObject({ clockOffsetMs: 0 });
+    });
+  });
+
+  describe('with a frozen tab that never answers', () => {
+    it('still answers a timer button and updates the other tabs', async () => {
+      const { send, tabMessages, freezeTabs } = await startWorker();
+      rpc.mockResolvedValue({ data: RUNNING, error: null });
+      freezeTabs();
+
+      await expect(send({ type: 'DISCARD_LIVE_TRACKER', trackerId: RUNNING.id })).resolves.toMatchObject({ ok: true, tracker: null });
+
+      expect(tabMessages.at(-1)).toMatchObject({ state: { isTracking: false } });
+    });
+
+    it('still answers a website logout', async () => {
+      const { sendFromWebsite, freezeTabs } = await startWorker();
+      auth.signOut.mockResolvedValue({ error: null });
+      freezeTabs();
+
+      await expect(sendFromWebsite({ type: 'CLEAR_SESSION' })).resolves.toMatchObject({ ok: true });
+    });
+  });
+
   it('refuses timer commands from a content script', async () => {
     const { send } = await startWorker();
 
@@ -194,7 +237,10 @@ describe('tracker updates from the background worker', () => {
 
 async function startWorker(): Promise<Worker> {
   const onMessage = vi.fn();
+  const onMessageExternal = vi.fn();
   const onAlarm = vi.fn();
+  let areTabsFrozen = false;
+  const deliver = () => (areTabsFrozen ? new Promise<void>(() => {}) : Promise.resolve());
   const event = { addListener: vi.fn() };
   const broadcasts: Broadcast[] = [];
   const tabMessages: Broadcast[] = [];
@@ -208,10 +254,11 @@ async function startWorker(): Promise<Worker> {
       onInstalled: event,
       onStartup: event,
       onMessage: { addListener: onMessage },
-      onMessageExternal: event,
+      onMessageExternal: { addListener: onMessageExternal },
       sendMessage: vi.fn((message: Broadcast) => {
         broadcasts.push(message);
-        return Promise.resolve();
+        // an open panel lives inside a tab and freezes with it
+        return deliver();
       })
     },
     alarms: { onAlarm: { addListener: onAlarm }, create: vi.fn().mockResolvedValue(undefined) },
@@ -226,7 +273,7 @@ async function startWorker(): Promise<Worker> {
       query: vi.fn().mockResolvedValue([{ id: 1 }]),
       sendMessage: vi.fn((_tabId: number, message: Broadcast) => {
         tabMessages.push(message);
-        return Promise.resolve();
+        return deliver();
       })
     }
   });
@@ -235,18 +282,33 @@ async function startWorker(): Promise<Worker> {
   await settle();
 
   const listener = onMessage.mock.calls[0][0] as MessageListener;
+  const externalListener = onMessageExternal.mock.calls[0][0] as MessageListener;
   const handleAlarm = onAlarm.mock.calls[0][0] as (alarm: { name: string }) => void;
 
   return {
     broadcasts,
     tabMessages,
     send: (message, sender = POPUP) => new Promise((resolve) => listener(message, sender, resolve)),
+    sendFromWebsite: (message) => new Promise((resolve) => externalListener(message, WEBSITE, resolve)),
+    freezeTabs: () => {
+      areTabsFrozen = true;
+    },
     changeAuth: auth.onAuthStateChange.mock.calls[0][0] as Worker['changeAuth'],
     poll: async () => {
       handleAlarm({ name: 'soft-bee-poll-tracker' });
       await settle();
     }
   };
+}
+
+/** Sends a request through the fetch that the worker gave to supabase-js. */
+async function respondWithDate(url: string, date: string): Promise<void> {
+  const response = new Response('[]', { headers: { date } });
+  Object.defineProperty(response, 'url', { value: url });
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
+
+  const options = createClient.mock.calls.at(-1)?.[2] as { global: { fetch: typeof fetch } };
+  await options.global.fetch(url);
 }
 
 function settle(): Promise<void> {
@@ -311,6 +373,9 @@ interface Worker {
   broadcasts: Broadcast[];
   tabMessages: Broadcast[];
   send: (message: object, sender?: object) => Promise<unknown>;
+  sendFromWebsite: (message: object) => Promise<unknown>;
+  // from now on no tab or panel answers a message
+  freezeTabs: () => void;
   changeAuth: (event: string, session: SessionStub | null) => void;
   poll: () => Promise<void>;
 }

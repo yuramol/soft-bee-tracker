@@ -47,7 +47,7 @@ Any website can embed the panel page, so it stays empty until the content script
 
 Content scripts share a process with the website, so the worker trusts them the least. They get two flags (signed out, tracking) and every other request from them is refused. The extension session in `chrome.storage.local` is closed to them, so the button keeps its position and visibility in `chrome.storage.sync`.
 
-The panel's buttons work only after the whole strip or dialog has been visible for half a second (`use-cover-guard.ts`), so a website can't hide them under something else and collect real clicks. A cookie banner over the panel has the same effect; the popup always works. Mark a button `data-harmless` if a tricked click on it can't hurt.
+The panel's buttons work only while the whole strip or dialog is visible (`use-cover-guard.ts`), so a website can't hide them under something else and collect real clicks. They also wait 250 ms after the panel opens, after the user returns to the tab and after a cover is gone. Opening or closing a dialog starts no wait, but the second click of a double-click is ignored then. For up to 300 ms after a dialog closes, a new cover over the strip can go unnoticed. A cookie banner over the panel has the same effect; the popup always works. Mark a button `data-harmless` if a tricked click on it can't hurt.
 
 A website can still remove, move or cover the button, or draw a fake one.
 

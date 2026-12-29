@@ -4,7 +4,7 @@ import content from '../../extension/src/ui/content.json';
 import { SITE_ORIGIN } from './environment';
 import type { FakeBackend } from './fake-backend';
 import { expect, test } from './fixtures';
-import { HOST_ID, openPanel, settlePanel, waitForCover } from './floating-button';
+import { HOST_ID, openPanel, settleDialog, settlePanel, waitForCover } from './floating-button';
 
 const PROJECT = 'Secret project';
 
@@ -109,6 +109,79 @@ test('a banner next to the panel does not matter', async ({ backend, page }) => 
 
   await panel.getByRole('button', { name: content.liveWidget.stopAndSave }).click();
   await expect(panel.getByRole('dialog')).toBeVisible();
+});
+
+test('opening and closing a dialog starts no new wait', async ({ backend, page }) => {
+  const panel = await openTimer(page, backend);
+  const discard = panel.getByRole('button', { name: content.liveWidget.discardLabel });
+  const dialog = panel.getByRole('dialog');
+
+  // Written down in the page, because a wait is too short to catch from here.
+  await panel.evaluate(() => {
+    const root = document.documentElement;
+    new MutationObserver(() => {
+      root.dataset.history = `${root.dataset.history ?? ''} ${root.dataset.cover}`;
+    }).observe(root, { attributeFilter: ['data-cover'] });
+  });
+
+  for (let round = 0; round < 3; round += 1) {
+    await discard.click();
+    await expect(dialog).toBeVisible();
+    // Long enough for a wrong status to appear.
+    await page.waitForTimeout(500);
+    await dialog.getByRole('button', { name: content.liveWidget.discardDialog.cancelButton }).click();
+    await expect(dialog).toHaveCount(0);
+    await page.waitForTimeout(500);
+  }
+
+  // Chrome's own short "not visible" is fine. A second "settling" in a row would be a new wait.
+  await expect(panel.locator('html')).toHaveAttribute('data-history', /^( clear)+( settling( clear)+)*$/);
+});
+
+test('refuses a dialog that opens under a cover', async ({ backend, page }) => {
+  const panel = await openTimer(page, backend);
+  await disguisePanel(page, { name: 'a cover in the middle', overlay: 'inset: 200px 400px; background: white' });
+  await page.waitForTimeout(500);
+  await waitForCover(panel, 'clear');
+
+  await panel.getByRole('button', { name: content.liveWidget.discardLabel }).click();
+  const dialog = panel.getByRole('dialog');
+  await waitForCover(panel, 'covered');
+  await dialog.getByRole('button', { name: content.liveWidget.discardDialog.confirmButton }).click({ force: true });
+
+  await expect(dialog.getByText(content.fab.covered)).toBeVisible();
+  expect(backend.mutations).toEqual([]);
+});
+
+test('notices a cover that appears just as a dialog closes', async ({ backend, page }) => {
+  const panel = await openTimer(page, backend);
+  await panel.getByRole('button', { name: content.liveWidget.discardLabel }).click();
+  const dialog = panel.getByRole('dialog');
+  await dialog.getByRole('button', { name: content.liveWidget.discardDialog.cancelButton }).click();
+  await disguisePanel(page, DISGUISES[0]);
+
+  await waitForCover(panel, 'covered');
+});
+
+test('a double-click on Discard does not also confirm it', async ({ backend, page }) => {
+  const panel = await openTimer(page, backend);
+  await panel.getByRole('button', { name: content.liveWidget.discardLabel }).click();
+  const dialog = panel.getByRole('dialog');
+  const confirm = dialog.getByRole('button', { name: content.liveWidget.discardDialog.confirmButton });
+  // Otherwise the click could be refused for being early, and not for being a double-click.
+  await settleDialog(panel);
+
+  // The browser counts this as the second click of the same double-click.
+  await confirm.hover();
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+  await page.waitForTimeout(500);
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText(content.fab.early)).toHaveCount(0);
+  expect(backend.mutations).toEqual([]);
+
+  await confirm.click();
+  await expect.poll(() => backend.mutations.length).toBe(1);
 });
 
 async function openTimer(page: Page, backend: FakeBackend) {

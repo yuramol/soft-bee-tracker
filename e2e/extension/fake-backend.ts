@@ -13,10 +13,11 @@ export async function startFakeBackend(): Promise<FakeBackend> {
   const projects: ProjectRow[] = [];
   const mutations: TrackerMutation[] = [];
   let activeTimer: TrackerRow | null = null;
+  let clockSkewMs = 0;
 
   function startTimer(projectName: string): string {
     const sequence = projects.length + 1;
-    const now = new Date();
+    const now = new Date(Date.now() + clockSkewMs);
     const project: ProjectRow = { id: `project-${sequence}`, name: projectName, status: 'active' };
 
     projects.push(project);
@@ -25,8 +26,23 @@ export async function startFakeBackend(): Promise<FakeBackend> {
     return activeTimer.id;
   }
 
+  function setTimerStatus(status: 'pause' | 'start') {
+    if (!activeTimer) {
+      throw new Error('There is no active timer');
+    }
+
+    const timestamp = new Date(Date.now() + clockSkewMs).toISOString();
+    activeTimer = {
+      ...activeTimer,
+      live_status: status,
+      start_live_date: status === 'start' ? timestamp : null,
+      updated_at: timestamp
+    };
+  }
+
   async function handleRequest(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const { pathname } = new URL(request.url ?? '/', 'http://localhost');
+    response.setHeader('date', new Date(Date.now() + clockSkewMs).toUTCString());
 
     switch (pathname) {
       case '/':
@@ -61,7 +77,8 @@ export async function startFakeBackend(): Promise<FakeBackend> {
         mutations.push({
           action: pathname.endsWith('finish_live_tracker') ? 'finish' : 'discard',
           timerId: input.target_tracker_id,
-          description: input.target_description ?? null
+          description: input.target_description ?? null,
+          durationMinutes: input.target_duration_minutes ?? null
         });
 
         if (timer?.id !== input.target_tracker_id) {
@@ -76,6 +93,37 @@ export async function startFakeBackend(): Promise<FakeBackend> {
 
         activeTimer = null;
         sendJson(response, 200, { ...timer, live_status: 'finish', start_live_date: null });
+        return;
+      }
+      case '/rest/v1/rpc/pause_live_tracker':
+      case '/rest/v1/rpc/resume_live_tracker': {
+        const input = JSON.parse(await readBody(request)) as LiveTrackerRpcInput;
+        const action = pathname.endsWith('pause_live_tracker') ? 'pause' : 'resume';
+
+        mutations.push({ action, timerId: input.target_tracker_id, description: null, durationMinutes: null });
+
+        if (activeTimer?.id !== input.target_tracker_id) {
+          sendJson(response, 400, {
+            code: 'P0002',
+            message: 'this timer is no longer active',
+            details: null,
+            hint: 'tracker_live.not_active'
+          });
+          return;
+        }
+
+        if (activeTimer.live_status !== (action === 'pause' ? 'start' : 'pause')) {
+          sendJson(response, 400, {
+            code: '23514',
+            message: action === 'pause' ? 'this timer is not running' : 'this timer is not paused',
+            details: null,
+            hint: action === 'pause' ? 'tracker_live.not_running' : 'tracker_live.not_paused'
+          });
+          return;
+        }
+
+        setTimerStatus(action === 'pause' ? 'pause' : 'start');
+        sendJson(response, 200, activeTimer);
         return;
       }
       default:
@@ -93,10 +141,15 @@ export async function startFakeBackend(): Promise<FakeBackend> {
     port: (server.address() as AddressInfo).port,
     mutations,
     startTimer,
+    setClockSkew: (skewMs) => {
+      clockSkewMs = skewMs;
+    },
     endTimer: () => {
       activeTimer = null;
     },
+    setTimerStatus,
     getActiveTimerId: () => activeTimer?.id ?? null,
+    getActiveTimerStatus: () => activeTimer?.live_status ?? null,
     close: () =>
       new Promise<void>((resolve) => {
         server.close(() => resolve());
@@ -198,25 +251,32 @@ async function readBody(request: IncomingMessage): Promise<string> {
 
 export interface FakeBackend {
   port: number;
-  /** Every save and discard the extension sent, in order. */
+  /** Every timer change the extension sent, in order. */
   mutations: TrackerMutation[];
   /** Starts a timer on a new project, replacing the active one, as if done on the website. Returns its id. */
   startTimer: (projectName: string) => string;
+  /** Moves the server clock away from the browser's. Negative means the user's clock runs fast. */
+  setClockSkew: (skewMs: number) => void;
   /** Ends the active timer, as if done on the website. */
   endTimer: () => void;
+  /** Pauses or resumes the active timer, as if done on the website. */
+  setTimerStatus: (status: 'pause' | 'start') => void;
   getActiveTimerId: () => string | null;
+  getActiveTimerStatus: () => TrackerRow['live_status'];
   close: () => Promise<void>;
 }
 
 interface TrackerMutation {
-  action: 'discard' | 'finish';
+  action: 'discard' | 'finish' | 'pause' | 'resume';
   timerId: string;
   description: string | null;
+  durationMinutes: number | null;
 }
 
 interface LiveTrackerRpcInput {
   target_tracker_id: string;
   target_description?: string | null;
+  target_duration_minutes?: number;
 }
 
 interface ProjectRow {

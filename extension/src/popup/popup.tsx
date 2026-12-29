@@ -10,6 +10,7 @@ import content from '../ui/content.json';
 import { useAuthController } from '../ui/use-auth-controller';
 import { useFabVisible } from '../ui/use-fab-visibility';
 import { useNow } from '../ui/use-now';
+import { usePauseResumeButton } from '../ui/use-pause-resume-button';
 import { useTrackerController } from '../ui/use-tracker-controller';
 import { ConfirmDialog } from '../content/confirm-dialog';
 import { FinishTrackerDialog } from '../content/finish-tracker-dialog';
@@ -74,23 +75,16 @@ export function Popup() {
     return tracker.start(input);
   }
 
-  function handlePauseResumeClick() {
-    void (async () => {
-      const active = await tracker.refresh({ silent: true });
+  // No refresh first: it could turn a click on Pause into a resume. The server refuses an outdated action.
+  function handlePauseResume(shown: Tracker) {
+    if (shown.liveStatus === 'start') {
+      void tracker.pause(shown.id);
+      return;
+    }
 
-      if (!active) {
-        return;
-      }
-
-      if (active.liveStatus === 'start') {
-        await tracker.pause();
-        return;
-      }
-
-      if (active.liveStatus === 'pause') {
-        await tracker.resume();
-      }
-    })();
+    if (shown.liveStatus === 'pause') {
+      void tracker.resume(shown.id);
+    }
   }
 
   function handleStopClick() {
@@ -161,7 +155,7 @@ export function Popup() {
         onLogout={handleLogoutClick}
         onRetry={handleRetryClick}
         onStart={handleStartClick}
-        onPauseResume={handlePauseResumeClick}
+        onPauseResume={handlePauseResume}
         onStop={handleStopClick}
         onReset={handleResetClick}
         onDialogClose={handleDialogClose}
@@ -324,6 +318,7 @@ function TrackerActions({
 }
 
 function LiveCard({ tracker, isBusy, loadProjects, onPauseResume, onStop, onReset }: LiveCardProps) {
+  const pauseResumeButton = usePauseResumeButton(tracker, onPauseResume);
   const isRunning = tracker.liveStatus === 'start';
   const now = useNow(isRunning);
   const elapsedSeconds = getLiveElapsedSeconds(tracker, now);
@@ -338,7 +333,7 @@ function LiveCard({ tracker, isBusy, loadProjects, onPauseResume, onStop, onRese
         aria-label={isRunning ? content.liveWidget.pause : content.liveWidget.resume}
         title={isRunning ? content.liveWidget.pause : content.liveWidget.resume}
         disabled={isBusy}
-        onClick={onPauseResume}
+        {...pauseResumeButton}
       >
         {isRunning ? <PauseIcon /> : <PlayIcon />}
       </button>
@@ -548,7 +543,7 @@ interface PopupBodyProps {
   onLogout: () => void;
   onRetry: () => void;
   onStart: () => void;
-  onPauseResume: () => void;
+  onPauseResume: (shown: Tracker) => void;
   onStop: () => void;
   onReset: () => void;
   onDialogClose: () => void;
@@ -565,7 +560,7 @@ interface TrackerActionsProps {
   loadProjects: () => Promise<TrackerProject[]>;
   onRetry: () => void;
   onStart: () => void;
-  onPauseResume: () => void;
+  onPauseResume: (shown: Tracker) => void;
   onStop: () => void;
   onReset: () => void;
 }
@@ -574,7 +569,7 @@ interface LiveCardProps {
   tracker: Tracker;
   isBusy: boolean;
   loadProjects: () => Promise<TrackerProject[]>;
-  onPauseResume: () => void;
+  onPauseResume: (shown: Tracker) => void;
   onStop: () => void;
   onReset: () => void;
 }

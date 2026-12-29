@@ -95,6 +95,8 @@ export interface TrackerStateChangedMessage {
   type: 'TRACKER_STATE_CHANGED';
   tracker: Tracker | null;
   revision: number;
+  // Server time minus this computer's time, for showing how long the timer has run.
+  clockOffsetMs: number;
 }
 
 /** What a tab may know: enough to draw the button. null means the worker can't tell right now. */
@@ -124,6 +126,8 @@ export interface TrackerSuccessResponse {
   tracker: Tracker | null;
   // Monotonic. An older refresh must not overwrite a later start, pause, or stop.
   revision: number;
+  // same meaning as in TrackerStateChangedMessage
+  clockOffsetMs: number;
 }
 
 export interface ProjectsSuccessResponse {

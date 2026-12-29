@@ -87,7 +87,7 @@ export function isTrackerStateChanged(value: unknown): value is TrackerStateChan
     return false;
   }
 
-  return (value.tracker === null || isTracker(value.tracker)) && isRevision(value.revision);
+  return (value.tracker === null || isTracker(value.tracker)) && isRevision(value.revision) && Number.isFinite(value.clockOffsetMs);
 }
 
 export function isButtonStateChanged(value: unknown): value is ButtonStateChangedMessage {
@@ -112,7 +112,7 @@ export function isExtensionResponse(value: unknown): value is ExtensionResponse 
   }
 
   if (value.kind === 'tracker') {
-    return (value.tracker === null || isTracker(value.tracker)) && isRevision(value.revision);
+    return (value.tracker === null || isTracker(value.tracker)) && isRevision(value.revision) && Number.isFinite(value.clockOffsetMs);
   }
 
   if (value.kind === 'button') {

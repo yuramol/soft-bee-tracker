@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent
+} from 'react';
 
 import { LOGO_MARK_PATH } from '../../../src/assets/icons/logo-mark';
 import type { PanelLayout } from '../messaging/panel';
@@ -128,6 +135,21 @@ export function FabApp({ host }: FabAppProps) {
     };
   }, [handlePanelClose, host, isOpen, panelKind]);
 
+  function togglePanel() {
+    if (isOpen) {
+      handlePanelClose();
+    } else {
+      setIsOpen(true);
+    }
+  }
+
+  function handleFabClick(event: ReactMouseEvent<HTMLButtonElement>) {
+    // Enter, Space and screen readers click with detail 0. A mouse or touch click was already handled on pointerup.
+    if (event.detail === 0) {
+      togglePanel();
+    }
+  }
+
   function handleFabPointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
     if (event.button !== 0) {
       return;
@@ -191,12 +213,7 @@ export function FabApp({ host }: FabAppProps) {
     }
 
     if (!drag.moved) {
-      if (isOpen) {
-        handlePanelClose();
-      } else {
-        setIsOpen(true);
-      }
-
+      togglePanel();
       return;
     }
 
@@ -241,6 +258,7 @@ export function FabApp({ host }: FabAppProps) {
         data-dragging={isDragging ? 'true' : 'false'}
         data-tracking={isTracking ? 'true' : 'false'}
         data-open={isOpen ? 'true' : 'false'}
+        onClick={handleFabClick}
         onPointerDown={handleFabPointerDown}
         onPointerMove={handleFabPointerMove}
         onPointerUp={handleFabPointerUp}

@@ -10,6 +10,7 @@ import {
   type PanelLayout
 } from '../messaging/panel';
 import content from '../ui/content.json';
+import { isExtensionConnected, useExtensionConnected } from './extension-connection';
 import type { PanelPlacement } from './fab-position';
 
 const CONNECT_TIMEOUT_MS = 5000;
@@ -31,10 +32,17 @@ export function PanelFrame({ id, placement, onClose, onLayoutKindChange }: Panel
   const [port, setPort] = useState<chrome.runtime.Port | null>(null);
   const [layout, setLayout] = useState<PanelLayout | null>(null);
   const [isBlocked, setIsBlocked] = useState(false);
-  const kind = layout?.kind ?? 'strip';
+  const isConnected = useExtensionConnected();
+  // Without the extension the panel can't ask to close its dialog, which would keep covering the page.
+  const kind = isConnected ? (layout?.kind ?? 'strip') : 'strip';
   const { availableWidth } = placement;
 
   useEffect(() => {
+    // Even reading onConnect throws then.
+    if (!isExtensionConnected()) {
+      return;
+    }
+
     let accepted: chrome.runtime.Port | null = null;
 
     function handleConnect(candidate: chrome.runtime.Port) {
@@ -79,7 +87,10 @@ export function PanelFrame({ id, placement, onClose, onLayoutKindChange }: Panel
 
     return () => {
       chrome.runtime.onConnect.removeListener(handleConnect);
-      accepted?.disconnect();
+
+      if (isExtensionConnected()) {
+        accepted?.disconnect();
+      }
     };
   }, [onClose, token]);
 
@@ -94,7 +105,9 @@ export function PanelFrame({ id, placement, onClose, onLayoutKindChange }: Panel
 
   // Runs after the iframe has its new shape, so the panel knows what it can show.
   useEffect(() => {
-    port?.postMessage({ type: 'FRAME', kind, availableWidth } satisfies PanelFrameMessage);
+    if (isExtensionConnected()) {
+      port?.postMessage({ type: 'FRAME', kind, availableWidth } satisfies PanelFrameMessage);
+    }
   }, [port, kind, availableWidth]);
 
   useEffect(() => {
@@ -102,14 +115,18 @@ export function PanelFrame({ id, placement, onClose, onLayoutKindChange }: Panel
   }, [kind, onLayoutKindChange]);
 
   const handleLoad = useCallback(() => {
+    if (!isExtensionConnected()) {
+      return;
+    }
+
     // The target origin keeps the token from any other document the frame could hold.
     frameRef.current?.contentWindow?.postMessage(buildTokenMessage(token), new URL(chrome.runtime.getURL('')).origin);
   }, [token]);
 
-  if (isBlocked && !port) {
+  if (!isConnected || (isBlocked && !port)) {
     return (
       <p id={id} className='panel-blocked' role='status' style={{ ...placement.style, maxWidth: Math.min(320, availableWidth) }}>
-        {content.fab.blocked}
+        {isConnected ? content.fab.blocked : content.fab.disconnected}
       </p>
     );
   }

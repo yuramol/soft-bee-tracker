@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 
 import { clampFinishedMinutes, formatHoursMinutes, getLiveElapsedMinutes, isEntryDateOpen, parseHoursMinutes } from '../lib/live-tracker';
+import { getServerNow } from '../lib/server-clock';
 import type { CreateTrackerInput, Tracker, TrackerProject } from '../shared/tracker';
 import content from '../ui/content.json';
 import { DialogFooter, DialogForm, DialogShell } from './dialog-shell';
@@ -205,7 +206,7 @@ function buildDefaults(tracker: Tracker) {
   return {
     projectId: tracker.projectId,
     date: tracker.date,
-    duration: formatHoursMinutes(clampFinishedMinutes(getLiveElapsedMinutes(tracker, new Date()))),
+    duration: formatHoursMinutes(clampFinishedMinutes(getLiveElapsedMinutes(tracker, getServerNow()))),
     description: tracker.description ?? ''
   };
 }

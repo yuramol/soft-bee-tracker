@@ -38,7 +38,9 @@
     "hide": "Hide",
     "hideHint": "Show it again from the extension menu.",
     "blocked": "This page blocks the tracker. Open it from the extension menu.",
-    "covered": "Something on this page covers the tracker. Use the extension menu instead."
+    "disconnected": "Lost the connection to the extension. Reload this page.",
+    "covered": "Something on this page covers the tracker. Use the extension menu instead.",
+    "early": "Press again."
   },
   "fallbackProjectName": "Project",
   "projectSelect": {

@@ -12,11 +12,13 @@ import type { AuthState } from '../shared/types';
 import content from '../ui/content.json';
 import { useAuthController } from '../ui/use-auth-controller';
 import { useNow } from '../ui/use-now';
+import { usePauseResumeButton } from '../ui/use-pause-resume-button';
 import { useTrackerController } from '../ui/use-tracker-controller';
 import { sendPanelMessage } from './host-connection';
 import { useCoverGuard } from './use-cover-guard';
 
 const HIDE_NOTE_ID = 'soft-bee-tracker-hide-note';
+const REFUSAL_MESSAGES = { covered: content.fab.covered, early: content.fab.early };
 
 interface PanelProps {
   port: chrome.runtime.Port;
@@ -53,8 +55,8 @@ export function Panel({ port, initialFrame }: PanelProps) {
 
   useReportedLayout(port, stripRef, isDialogOpen);
 
-  const isRefused = useCoverGuard(isDialogShown ? '.dialog' : '.strip');
-  const notice = isRefused ? content.fab.covered : (authError ?? tracker.error);
+  const refusal = useCoverGuard(getShownSurface(isDialogShown, isStripHidden));
+  const notice = refusal ? REFUSAL_MESSAGES[refusal] : (authError ?? tracker.error);
 
   useEffect(() => {
     if (isDialogOpen) {
@@ -101,23 +103,16 @@ export function Panel({ port, initialFrame }: PanelProps) {
     return tracker.start(input);
   }
 
-  function handlePauseResumeClick() {
-    void (async () => {
-      const active = await tracker.refresh({ silent: true });
+  // No refresh first: it could turn a click on Pause into a resume. The server refuses an outdated action.
+  function handlePauseResume(shown: Tracker) {
+    if (shown.liveStatus === 'start') {
+      void tracker.pause(shown.id);
+      return;
+    }
 
-      if (!active) {
-        return;
-      }
-
-      if (active.liveStatus === 'start') {
-        await tracker.pause();
-        return;
-      }
-
-      if (active.liveStatus === 'pause') {
-        await tracker.resume();
-      }
-    })();
+    if (shown.liveStatus === 'pause') {
+      void tracker.resume(shown.id);
+    }
   }
 
   function handleStopClick() {
@@ -200,7 +195,7 @@ export function Panel({ port, initialFrame }: PanelProps) {
         onLogin={handleLoginClick}
         onRetry={handleRetryClick}
         onStart={handleStartOpenClick}
-        onPauseResume={handlePauseResumeClick}
+        onPauseResume={handlePauseResume}
         onStop={handleStopClick}
         onDiscard={handleDiscardClick}
         onHide={handleHideClick}
@@ -385,6 +380,7 @@ function StripBody({
 }
 
 function ActiveTrackerStrip({ tracker, isBusy, onPauseResume, onStop, onDiscard, loadProjects }: ActiveTrackerStripProps) {
+  const pauseResumeButton = usePauseResumeButton(tracker, onPauseResume);
   const isRunning = tracker.liveStatus === 'start';
   const now = useNow(isRunning);
   const elapsedSeconds = getLiveElapsedSeconds(tracker, now);
@@ -399,7 +395,7 @@ function ActiveTrackerStrip({ tracker, isBusy, onPauseResume, onStop, onDiscard,
         aria-label={isRunning ? content.liveWidget.pause : content.liveWidget.resume}
         title={isRunning ? content.liveWidget.pause : content.liveWidget.resume}
         disabled={isBusy}
-        onClick={onPauseResume}
+        {...pauseResumeButton}
       >
         {isRunning ? <PauseIcon /> : <PlayIcon />}
       </button>
@@ -621,6 +617,14 @@ function useReportedLayout(port: chrome.runtime.Port, stripRef: { current: HTMLE
   });
 }
 
+function getShownSurface(isDialogShown: boolean, isStripHidden: boolean): 'strip' | 'dialog' | null {
+  if (isDialogShown) {
+    return 'dialog';
+  }
+
+  return isStripHidden ? null : 'strip';
+}
+
 // Inside the iframe, media queries see the strip and not the page, so the free width on the page decides.
 function getStripSize(availableWidth: number): 'compact' | 'narrow' | 'medium' | 'wide' {
   if (availableWidth <= 300) {
@@ -645,7 +649,7 @@ interface TrackerStripProps {
   onLogin: () => void;
   onRetry: () => void;
   onStart: () => void;
-  onPauseResume: () => void;
+  onPauseResume: (shown: Tracker) => void;
   onStop: () => void;
   onDiscard: () => void;
   onHide: () => void;
@@ -664,7 +668,7 @@ interface StripBodyProps {
   onLogin: () => void;
   onRetry: () => void;
   onStart: () => void;
-  onPauseResume: () => void;
+  onPauseResume: (shown: Tracker) => void;
   onStop: () => void;
   onDiscard: () => void;
 }
@@ -673,7 +677,7 @@ interface ActiveTrackerStripProps {
   tracker: Tracker;
   isBusy: boolean;
   loadProjects: () => Promise<TrackerProject[]>;
-  onPauseResume: () => void;
+  onPauseResume: (shown: Tracker) => void;
   onStop: () => void;
   onDiscard: () => void;
 }

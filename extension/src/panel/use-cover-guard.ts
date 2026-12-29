@@ -1,35 +1,43 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-// Long enough for a person to see what they are about to click.
-const SETTLE_MS = 500;
+// How long the panel must be visible after the website or the browser changed what is on screen.
+const SETTLE_MS = 250;
+// After a switch between the strip and a dialog, Chrome can say "not visible" for about 200 ms while the iframe changes its shape.
+const SWITCH_GRACE_MS = 300;
+const EARLY_HINT_MS = 2000;
 // Chrome refuses to track visibility more often than this.
 const TRACKING_DELAY_MS = 100;
 // A little less than 1, because the strip rarely ends on a whole pixel.
 const MIN_VISIBLE_RATIO = 0.98;
 
 /**
- * Stops a website from tricking the user into clicking the panel. Every button does nothing until
- * the panel has been fully visible for a moment: not covered, see-through, cropped or shrunk.
- * Buttons marked `data-harmless` always work.
+ * Stops a website from tricking the user into clicking the panel. Buttons do nothing while the panel
+ * is covered, see-through, cropped or shrunk, and for a moment after it appears, after the user
+ * returns to the tab and after a cover is gone. Buttons marked `data-harmless` always work.
  *
- * @param target selector of what must be visible
- * @returns true after a click was refused because something covers the panel
+ * Switching between the strip and a dialog is the user's own action, so it starts no new wait.
+ *
+ * @param surface what the user sees now; null while the iframe changes its shape
+ * @returns why the last click was refused
  */
-export function useCoverGuard(target: string): boolean {
-  const [isRefused, setIsRefused] = useState(false);
+export function useCoverGuard(surface: GuardedSurface | null): Refusal | null {
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
+  // Refs, because both outlive a switch between the strip and a dialog.
+  const statusRef = useRef<CoverStatus>('settling');
+  const switchCountRef = useRef(0);
 
   useEffect(() => {
-    const element = document.querySelector(target);
-    let status: CoverStatus = 'settling';
+    const element = surface ? document.querySelector(`.${surface}`) : null;
+    let graceEnd = statusRef.current === 'clear' ? performance.now() + SWITCH_GRACE_MS : 0;
     let isVisible: boolean | null = null;
     let timer: number | undefined;
 
     function applyStatus(next: CoverStatus) {
-      status = next;
+      statusRef.current = next;
       document.documentElement.dataset.cover = next;
 
       if (next === 'clear') {
-        setIsRefused(false);
+        setRefusal((current) => (current === 'covered' ? null : current));
       }
     }
 
@@ -41,21 +49,51 @@ export function useCoverGuard(target: string): boolean {
       }
 
       isVisible = next;
-      applyStatus('settling');
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => applyStatus(next ? 'clear' : 'covered'), SETTLE_MS);
-    }
 
-    function handleAction(event: Event) {
-      if (status === 'clear' || !isGuarded(event)) {
+      if (next && statusRef.current === 'clear') {
         return;
       }
 
-      event.preventDefault();
-      event.stopPropagation();
+      const graceLeft = graceEnd - performance.now();
 
-      if (status === 'covered') {
-        setIsRefused(true);
+      if (graceLeft > 0) {
+        handleSwitchEntry(next, graceLeft);
+        return;
+      }
+
+      applyStatus('settling');
+      timer = window.setTimeout(() => applyStatus(next ? 'clear' : 'covered'), SETTLE_MS);
+    }
+
+    function handleSwitchEntry(next: boolean, graceLeft: number) {
+      if (next) {
+        applyStatus('clear');
+        return;
+      }
+
+      // A dialog can start, save or discard a timer, so it never takes a click while Chrome calls it not visible.
+      if (surface === 'dialog') {
+        applyStatus('settling');
+      }
+
+      timer = window.setTimeout(() => applyStatus('covered'), graceLeft);
+    }
+
+    // Chrome reports a hidden tab as not visible and may never correct it after the user returns, so ask again.
+    function handleVisibilityChange() {
+      if (document.visibilityState !== 'visible') {
+        return;
+      }
+
+      isVisible = null;
+      graceEnd = 0;
+      window.clearTimeout(timer);
+      applyStatus('settling');
+
+      if (element) {
+        observer.unobserve(element);
+        observer.observe(element);
       }
     }
 
@@ -66,10 +104,64 @@ export function useCoverGuard(target: string): boolean {
     };
     const observer = new IntersectionObserver(handleEntries, options);
 
-    applyStatus('settling');
+    switchCountRef.current += 1;
+    applyStatus(statusRef.current === 'clear' ? 'clear' : 'settling');
 
     if (element) {
       observer.observe(element);
+    }
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      setRefusal(null);
+    };
+  }, [surface]);
+
+  useEffect(() => {
+    let firstClickSwitchCount = 0;
+    let hintTimer: number | undefined;
+
+    /** True for the second click of a double-click whose first click opened or closed a dialog. */
+    function isLeftoverClick(event: Event): boolean {
+      if (!(event instanceof MouseEvent)) {
+        return false;
+      }
+
+      if (event.detail <= 1) {
+        firstClickSwitchCount = switchCountRef.current;
+        return false;
+      }
+
+      return firstClickSwitchCount !== switchCountRef.current;
+    }
+
+    function handleAction(event: Event) {
+      const isLeftover = isLeftoverClick(event);
+
+      if (!isGuarded(event)) {
+        return;
+      }
+
+      window.clearTimeout(hintTimer);
+
+      if (statusRef.current === 'clear' && !isLeftover) {
+        setRefusal(null);
+        return;
+      }
+
+      event.preventDefault();
+      event.stopPropagation();
+
+      if (statusRef.current === 'covered') {
+        setRefusal('covered');
+      } else if (statusRef.current === 'settling') {
+        setRefusal('early');
+        hintTimer = window.setTimeout(() => setRefusal((current) => (current === 'early' ? null : current)), EARLY_HINT_MS);
+      }
     }
 
     // Capture on the document runs before React sees the event.
@@ -77,15 +169,13 @@ export function useCoverGuard(target: string): boolean {
     document.addEventListener('submit', handleAction, true);
 
     return () => {
-      observer.disconnect();
-      window.clearTimeout(timer);
+      window.clearTimeout(hintTimer);
       document.removeEventListener('click', handleAction, true);
       document.removeEventListener('submit', handleAction, true);
-      setIsRefused(false);
     };
-  }, [target]);
+  }, []);
 
-  return isRefused;
+  return refusal;
 }
 
 /** Without visibility tracking `isVisible` is missing, and the panel counts as covered. */
@@ -102,7 +192,13 @@ function isGuarded(event: Event): boolean {
   return button !== null && !button.hasAttribute('data-harmless');
 }
 
+/** Both are class names in the panel. */
+type GuardedSurface = 'strip' | 'dialog';
+
 type CoverStatus = 'settling' | 'clear' | 'covered';
+
+/** `early`: the panel has not been visible long enough yet. */
+type Refusal = 'covered' | 'early';
 
 // Chrome's visibility tracking (Intersection Observer v2) is not in TypeScript's DOM types.
 interface VisibilityObserverInit extends IntersectionObserverInit {
