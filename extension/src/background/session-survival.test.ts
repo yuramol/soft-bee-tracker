@@ -12,6 +12,9 @@ const POPUP = { id: 'soft-bee', origin: EXTENSION_ORIGIN, url: `${EXTENSION_ORIG
 const STORAGE_KEY = 'soft-bee-extension-auth';
 const STORE_SESSION = { type: 'STORE_SESSION', tokenHash: 'extension-grant-token-hash' };
 const VERIFY = { type: 'GET_AUTH_STATE', verify: true };
+const CLEAR_SESSION = { type: 'CLEAR_SESSION' };
+const USER = { id: 'user-1', email: 'ada@softbee.dev' };
+const PROFILE = { first_name: 'Ada', last_name: 'Lovelace', email: USER.email };
 const HOUR = 3600;
 
 let storage: Map<string, string>;
@@ -91,6 +94,46 @@ describe('the stored extension session', () => {
 
       expect(response).toMatchObject({ ok: true, state: { status: 'signed-out' } });
       expect(storedRefreshToken()).toBeNull();
+    });
+
+    it('answers signed out when the user logs out while the profile name loads', async () => {
+      storeSession('old');
+      let releaseProfile = () => {};
+      const profileHeld = new Promise<void>((resolve) => {
+        releaseProfile = resolve;
+      });
+      routes['/user'] = () => Response.json(USER);
+      routes['/rest/v1/users'] = () => profileHeld.then(() => Response.json(PROFILE));
+      const { internal, external } = await loadBackground();
+      // Let the worker publish its initial session first, so only the logout changes the auth state.
+      await vi.advanceTimersByTimeAsync(0);
+
+      const startupReads = requestsTo('/rest/v1/users').length;
+      const verified = vi.fn();
+      internal(VERIFY, POPUP, verified);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(requestsTo('/rest/v1/users')).toHaveLength(startupReads + 1);
+
+      const loggedOut = await send(external, CLEAR_SESSION, AUTH_PAGE);
+      expect(loggedOut).toMatchObject({ ok: true, state: { status: 'signed-out' } });
+      expect(verified).not.toHaveBeenCalled();
+
+      releaseProfile();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(verified).toHaveBeenCalledTimes(1);
+      expect(verified.mock.calls[0][0]).toMatchObject({ ok: true, state: { status: 'signed-out' } });
+    });
+
+    it('keeps the profile name when the worker has only just started', async () => {
+      storeSession('old');
+      routes['/user'] = () => Response.json(USER);
+      routes['/rest/v1/users'] = () => Response.json(PROFILE);
+      const { internal } = await loadBackground();
+
+      const response = await send(internal, VERIFY, POPUP);
+
+      expect(response).toMatchObject({ ok: true, state: { status: 'signed-in', displayName: 'Ada Lovelace' } });
     });
   });
 
@@ -202,7 +245,7 @@ function buildSession(name: string, expiresIn = HOUR, claims: Record<string, str
     token_type: 'bearer',
     expires_in: expiresIn,
     expires_at: expiresAt,
-    user: { id: 'user-1', email: 'ada@softbee.dev' }
+    user: USER
   };
 }
 
@@ -259,7 +302,7 @@ async function send(listener: Listener, message: object, sender: object): Promis
   return response.mock.calls[0][0];
 }
 
-type Route = () => Response;
+type Route = () => Response | Promise<Response>;
 type Listener = (message: object, sender: object, sendResponse: (response: unknown) => void) => boolean;
 
 interface SentRequest {

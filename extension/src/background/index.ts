@@ -181,6 +181,18 @@ async function verifySession(supabase: SupabaseClient): Promise<AuthState> {
   return state;
 }
 
+async function verifiedAuth(supabase: SupabaseClient): Promise<AuthSuccessResponse> {
+  const seen = authRevision;
+  const state = await verifySession(supabase);
+
+  if (seen !== authRevision) {
+    // The user may have logged out meanwhile. Read again, so an old state never carries the newest revision.
+    return currentAuth(supabase);
+  }
+
+  return authSuccess(state, seen);
+}
+
 async function broadcastAuth(state: AuthState, revision: number): Promise<void> {
   if (revision !== authRevision) {
     return;
@@ -374,7 +386,7 @@ async function handleRequest(request: InternalExtensionRequest): Promise<Extensi
         return currentAuth(supabase);
       }
 
-      return authSuccess(await verifySession(supabase));
+      return verifiedAuth(supabase);
     }
     case 'GET_BUTTON_STATE': {
       if (request.verify) {
