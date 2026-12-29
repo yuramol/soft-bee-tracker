@@ -193,11 +193,100 @@ describe('the stored extension session', () => {
       expect(revoked).toContain(`Bearer ${old.access_token}`);
       expect(revoked).toContain(`Bearer ${agent.access_token}`);
     });
+
+    it('stays logged out when the user logs out while the old one is being revoked', async () => {
+      storeSession('old');
+      const revoke = holdRoute(() => new Response(null, { status: 204 }));
+      routes['/verify'] = () => Response.json(buildSession('new'));
+      routes['/logout'] = revoke.route;
+      const { external } = await loadBackground();
+
+      const connected = vi.fn();
+      external(STORE_SESSION, AUTH_PAGE, connected);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(requestsTo('/logout')).toHaveLength(1);
+      expect(storedRefreshToken()).toBe('refresh-new');
+
+      routes['/logout'] = () => new Response(null, { status: 204 });
+      const loggedOut = await send(external, CLEAR_SESSION, AUTH_PAGE);
+      expect(loggedOut).toMatchObject({ ok: true, state: { status: 'signed-out' } });
+      expect(connected).not.toHaveBeenCalled();
+
+      revoke.release();
+      // A profile read has no route here, and supabase-js retries it for a few seconds.
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(connected).toHaveBeenCalledTimes(1);
+      expect(connected.mock.calls[0][0]).toMatchObject({ ok: true, state: { status: 'signed-out' } });
+      expect(storedRefreshToken()).toBeNull();
+    });
+
+    it('is not deleted by a late rejection of the old one', async () => {
+      storeSession('old');
+      const check = holdRoute(() => authError(403, 'session_not_found'));
+      routes['/user'] = check.route;
+      routes['/verify'] = () => Response.json(buildSession('new'));
+      const { internal, external } = await loadBackground();
+
+      const verified = vi.fn();
+      const connected = vi.fn();
+      internal(VERIFY, POPUP, verified);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(requestsTo('/user')).toHaveLength(1);
+
+      external(STORE_SESSION, AUTH_PAGE, connected);
+      await vi.advanceTimersByTimeAsync(0);
+      check.release();
+      // The profile read has no route, and supabase-js retries it for a few seconds.
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(verified).toHaveBeenCalledTimes(1);
+      expect(connected).toHaveBeenCalledTimes(1);
+      expect(connected.mock.calls[0][0]).toMatchObject({ ok: true, state: { status: 'signed-in' } });
+      expect(storedRefreshToken()).toBe('refresh-new');
+    });
+  });
+
+  describe('when the user logs out', () => {
+    it.each<[string, Route]>([
+      ['the network is down', offline],
+      ['the server answers 503', () => new Response('unavailable', { status: 503 })]
+    ])('is gone without an error when %s', async (_name, answer) => {
+      storeSession('old');
+      routes['/logout'] = answer;
+      const { external } = await loadBackground();
+
+      const response = await send(external, CLEAR_SESSION, AUTH_PAGE);
+
+      expect(requestsTo('/logout')).toHaveLength(1);
+      expect(response).toMatchObject({ ok: true, state: { status: 'signed-out' } });
+      expect(storedRefreshToken()).toBeNull();
+    });
+
+    it('reports an error when it is still stored, because its token expired during an outage', async () => {
+      storeSession('old', -HOUR);
+      const { external } = await loadBackground();
+
+      const response = await send(external, CLEAR_SESSION, AUTH_PAGE);
+
+      expect(response).toEqual({ ok: false, message: extensionMessages.logoutFailed });
+      expect(storedRefreshToken()).toBe('refresh-old');
+    });
   });
 });
 
 function offline(): never {
   throw new TypeError('Failed to fetch');
+}
+
+/** A route that answers only after release(). */
+function holdRoute(answer: Route): { route: Route; release: () => void } {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  return { route: () => held.then(answer), release };
 }
 
 function authError(status: number, code: string): Response {

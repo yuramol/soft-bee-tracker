@@ -12,7 +12,9 @@ describe('auth bridge installer', () => {
   const extensionId = 'abcdefghijklmnopabcdefghijklmnop';
 
   it('mints an extension session instead of storing the website refresh token', () => {
-    const background = readFileSync(path.join(process.cwd(), 'extension/src/background/index.ts'), 'utf8');
+    const background = ['index.ts', 'services/supabase.ts']
+      .map((file) => readFileSync(path.join(process.cwd(), 'extension/src/background', file), 'utf8'))
+      .join('\n');
 
     expect(background).toContain("type: 'magiclink'");
     expect(background).not.toContain('setSession');

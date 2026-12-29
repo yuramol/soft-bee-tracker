@@ -23,8 +23,10 @@ import type {
 import { getTrackerProjects } from './services/projects';
 import {
   buildLoginUrl,
+  connectSession,
   dropAgentSession,
   getExtensionClient,
+  hasStoredSession,
   readExtensionConfig,
   refreshSessionIfDue,
   resolveAuthState,
@@ -268,34 +270,29 @@ async function syncActiveTracker(supabase: SupabaseClient, options?: { forceBroa
 async function storeSession(supabase: SupabaseClient, tokenHash: string): Promise<ExtensionResponse> {
   await extensionAuthReady;
 
-  const { data: previous } = await supabase.auth.getSession();
-
-  // The hash is single-use. verifyOtp mints a refresh token that belongs to the
+  // The hash is single-use. It mints a refresh token that belongs to the
   // extension, so later refreshes do not rotate the website session.
-  // It replaces the stored session only on success, so a failed re-connect keeps the old one.
-  const { data, error } = await supabase.auth.verifyOtp({
-    token_hash: tokenHash,
-    type: 'magiclink'
-  });
+  const { previous, session, error } = await connectSession(supabase, tokenHash);
 
-  if (error || !data.session) {
+  if (error || !session) {
     return { ok: false, message: extensionMessages.sessionRejected };
   }
 
+  // Taken before the requests below, so a logout during any of them is noticed.
+  const seen = authRevision;
   const isAgent = await dropAgentSession(supabase);
 
-  if (previous.session) {
+  if (previous) {
     // auth.signOut would end the new session. This revokes only the replaced one, so the website
     // stays signed in. Best-effort: the extension no longer holds the old tokens.
-    await supabase.auth.admin.signOut(previous.session.access_token, 'local');
+    await supabase.auth.admin.signOut(previous.access_token, 'local');
   }
 
   if (isAgent) {
     return { ok: false, message: extensionMessages.agentRefused };
   }
 
-  const seen = authRevision;
-  const state = await resolveAuthState(supabase, data.session);
+  const state = await resolveAuthState(supabase, session);
 
   if (seen !== authRevision) {
     return currentAuth(supabase);
@@ -320,7 +317,8 @@ async function clearSession(supabase: SupabaseClient): Promise<ExtensionResponse
   // would sign the website out as well.
   const { error } = await supabase.auth.signOut({ scope: 'local' });
 
-  if (error) {
+  // signOut deletes the stored session even when its request fails, and then the user is logged out here.
+  if (error && (await hasStoredSession())) {
     return { ok: false, message: extensionMessages.logoutFailed };
   }
 

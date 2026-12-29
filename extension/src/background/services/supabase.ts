@@ -17,6 +17,8 @@ import { isRecord } from '../../shared/record';
 import type { AuthState, ExtensionConfig } from '../../shared/types';
 
 let client: SupabaseClient | null = null;
+// The last session check or connect. The next one starts when it settles.
+let sessionTurn: Promise<void> = Promise.resolve();
 
 const EXTENSION_AUTH_STORAGE_KEY = 'soft-bee-extension-auth';
 
@@ -68,6 +70,24 @@ export async function dropAgentSession(supabase: SupabaseClient): Promise<boolea
   return true;
 }
 
+/**
+ * Swaps the one-time hash for a session of the extension's own, and returns the one it replaced.
+ * verifyOtp replaces the stored session only on success, so a failed re-connect keeps the old one.
+ */
+export function connectSession(supabase: SupabaseClient, tokenHash: string): Promise<ConnectResult> {
+  return takeSessionTurn(async () => {
+    const { data: previous } = await supabase.auth.getSession();
+    const { data, error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: 'magiclink' });
+
+    return { previous: previous.session, session: data.session, error };
+  });
+}
+
+/** Reads storage itself. getSession also answers null for a stored session that is expired and cannot be refreshed. */
+export async function hasStoredSession(): Promise<boolean> {
+  return (await extensionAuthStorage.getItem(EXTENSION_AUTH_STORAGE_KEY)) !== null;
+}
+
 export function toAuthState(session: Session | null): AuthState {
   // An agent session counts as signed out even while its sign-out is pending or has failed.
   if (!session || isAgentAccessToken(session.access_token)) {
@@ -100,17 +120,27 @@ export async function resolveAuthState(supabase: SupabaseClient, session: Sessio
  * Signs out only when the server rejects the session. An outage keeps it.
  */
 export async function verifyAuthState(supabase: SupabaseClient): Promise<AuthState> {
+  const user = await takeSessionTurn(() => checkStoredSession(supabase));
+
+  if (!user) {
+    return { status: 'signed-out', email: null, displayName: null };
+  }
+
+  // Outside the turn, so a slow profile read does not hold up a connect.
+  return attachDisplayName(supabase, user.id, user.email);
+}
+
+async function checkStoredSession(supabase: SupabaseClient): Promise<SessionUser | null> {
   const session = await readStoredSession(supabase);
 
   if (!session || isAgentAccessToken(session.access_token)) {
-    return { status: 'signed-out', email: null, displayName: null };
+    return null;
   }
 
   const { data: claimsData, error: claimsError } = await supabase.auth.getClaims();
 
   if (!claimsError && claimsData?.claims) {
-    const email = claimsData.claims.email ?? session.user.email ?? null;
-    return attachDisplayName(supabase, session.user.id, email);
+    return { id: session.user.id, email: claimsData.claims.email ?? session.user.email ?? null };
   }
 
   const { data: userData, error: userError } = await supabase.auth.getUser();
@@ -118,15 +148,21 @@ export async function verifyAuthState(supabase: SupabaseClient): Promise<AuthSta
   if (userError && isSessionRejected(userError)) {
     // signOut deletes the stored session even when its own request fails, so nothing else may get here.
     await supabase.auth.signOut({ scope: 'local' });
-    return { status: 'signed-out', email: null, displayName: null };
+    return null;
   }
 
   if (userError || !userData.user) {
     // The server could not answer. Read again, because the user may have logged out while we waited.
-    return resolveAuthState(supabase, await readStoredSession(supabase));
+    const current = await readStoredSession(supabase);
+
+    if (!current || isAgentAccessToken(current.access_token)) {
+      return null;
+    }
+
+    return { id: current.user.id, email: current.user.email ?? null };
   }
 
-  return attachDisplayName(supabase, userData.user.id, userData.user.email ?? null);
+  return { id: userData.user.id, email: userData.user.email ?? null };
 }
 
 export function buildLoginUrl(appOrigin: string): string {
@@ -146,6 +182,22 @@ export async function refreshSessionIfDue(supabase: SupabaseClient): Promise<voi
   }
 
   await supabase.auth.refreshSession();
+}
+
+/**
+ * Runs session checks and connects one after the other. When the server rejects a session, supabase-js deletes
+ * whatever is stored by then, so a late answer about the old session would delete one connected meanwhile.
+ * The queue lives in memory. Unlike navigator.locks, it cannot outlive a killed worker.
+ */
+function takeSessionTurn<T>(task: () => Promise<T>): Promise<T> {
+  const result = sessionTurn.then(task);
+
+  sessionTurn = result.then(
+    () => undefined,
+    () => undefined
+  );
+
+  return result;
 }
 
 /** Throws when an expired token cannot be refreshed because the server is unreachable. The session is still stored then. */
@@ -228,6 +280,17 @@ function withoutAuthLock<R>(name: string, acquireTimeout: number, fn: () => Prom
 const DATABASE_API_PATH = '/rest/v1/';
 const REFRESH_BEFORE_EXPIRY_MS = 20 * 60 * 1000;
 const SESSION_REJECTED_CODES: ReadonlySet<string> = new Set(['bad_jwt', 'user_not_found', 'session_expired', 'user_banned']);
+
+interface ConnectResult {
+  previous: Session | null;
+  session: Session | null;
+  error: AuthError | null;
+}
+
+interface SessionUser {
+  id: string;
+  email: string | null;
+}
 
 interface UserNameRow {
   first_name: string;
