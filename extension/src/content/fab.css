@@ -144,7 +144,8 @@
 }
 
 .panel-frame[data-mode='live'] {
-  top: 2px;
+  /* Centers the strip on the button, whether it opens upward or downward. */
+  margin-block: 2px;
   /* match site live widget: rounded-2xl = radius * 1.8 */
   border-radius: 1.8rem;
   box-shadow:

@@ -83,15 +83,19 @@ export function placePanel(position: FabPosition, viewport: ViewportSize): Panel
   const isStart = position.left < viewport.width / 2;
   const freeStart = position.left;
   const freeEnd = viewport.width - position.left - FAB_WIDTH;
+  // The panel grows when an error appears, so it opens toward the larger part of the window.
+  const opensUpward = position.top >= viewport.height / 2;
   const besideWidth = (isStart ? freeEnd : freeStart) - PANEL_GAP - EDGE_GAP;
 
   if (besideWidth >= MIN_PANEL_WIDTH) {
     const offset = FAB_WIDTH + PANEL_GAP;
-    return { availableWidth: besideWidth, style: isStart ? { left: offset } : { right: offset } };
+    const vertical = opensUpward ? { top: 'auto' as const, bottom: 0 } : { top: 0 };
+
+    return { availableWidth: besideWidth, style: { ...vertical, ...(isStart ? { left: offset } : { right: offset }) } };
   }
 
   const offset = FAB_HEIGHT + PANEL_GAP;
-  const vertical = position.top < viewport.height / 2 ? { top: offset } : { top: 'auto' as const, bottom: offset };
+  const vertical = opensUpward ? { top: 'auto' as const, bottom: offset } : { top: offset };
 
   return {
     availableWidth: viewport.width - 2 * EDGE_GAP,

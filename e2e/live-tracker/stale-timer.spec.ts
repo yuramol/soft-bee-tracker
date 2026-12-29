@@ -103,6 +103,17 @@ test.describe('timer changed in the extension while the website is open', () => 
     await expect(getTimer(page)).toHaveText('01h 00m');
   });
 
+  test('closing the toolbar popup updates a timer paused in it', async ({ page }) => {
+    const api = await openWidget(page, { runningForMinutes: 180 });
+    await expect(getTimer(page)).toHaveText('03h 00m');
+
+    api.setTimer({ bankedMinutes: 60 });
+    await returnToWindow(page);
+
+    await expect(page.getByRole('button', { name: 'Resume timer' })).toBeVisible();
+    await expect(getTimer(page)).toHaveText('01h 00m');
+  });
+
   test('coming back to the tab removes a timer stopped elsewhere', async ({ page }) => {
     const api = await openWidget(page, { runningForMinutes: 180 });
     await expect(getTimer(page)).toBeVisible();
@@ -152,6 +163,11 @@ function getDuration(page: Page) {
 /** Playwright pages are always visible, so send the event a browser fires when the tab is shown again. */
 async function returnToTab(page: Page) {
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })));
+}
+
+/** The tab stays visible behind the toolbar popup, so closing the popup only gives the window its focus back. */
+async function returnToWindow(page: Page) {
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
 }
 
 /** The query client retries a failed read once before it reports the error. */

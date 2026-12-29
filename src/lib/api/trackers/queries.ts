@@ -79,7 +79,9 @@ export async function getTrackers(): Promise<Tracker[]> {
 export function useTrackers() {
   return useQuery({
     queryKey: trackerKeys.list(),
-    queryFn: getTrackers
+    queryFn: getTrackers,
+    // the extension starts and stops timers in this list, so check again when the user comes back to the tab
+    refetchOnWindowFocus: 'always'
   });
 }
 

@@ -5,7 +5,7 @@ import content from '../../extension/src/ui/content.json';
 import { SITE_ORIGIN } from './environment';
 import { TIMER_READ_ERROR } from './fake-backend';
 import { expect, test } from './fixtures';
-import { openPanel, settleDialog, settlePanel } from './floating-button';
+import { HOST_ID, openPanel, settleDialog, settlePanel } from './floating-button';
 
 const { pause: PAUSE, resume: RESUME, discardLabel: DISCARD } = content.liveWidget;
 
@@ -55,6 +55,28 @@ for (const surface of SURFACES) {
     await expect(view.getByText(extensionMessages.cannotPause)).toHaveCount(0);
   });
 }
+
+test('floating button: Resume works after an error when the button is at the bottom edge', async ({ backend, context, page }) => {
+  backend.startTimer('First project');
+  const [worker] = context.serviceWorkers();
+  await worker.evaluate(`chrome.storage.sync.set({ 'soft-bee-fab-position': { edge: 'bottom', offset: 900 } })`);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(SITE_ORIGIN);
+  // 720 - 52 (button) - 16 (gap)
+  await expect.poll(async () => (await page.locator(`#${HOST_ID}`).boundingBox())?.y).toBe(652);
+  const panel = await openPanel(page);
+  await settle(panel, PAUSE);
+
+  // the website paused it first, so the server refuses this click and the panel grows by the error
+  backend.setTimerStatus('pause');
+  await getButton(panel, PAUSE).click();
+  await expect(panel.getByText(extensionMessages.cannotPause)).toBeVisible();
+
+  await settle(panel, RESUME);
+  await getButton(panel, RESUME).click();
+  await expect(getButton(panel, PAUSE)).toBeEnabled();
+  expect(backend.getActiveTimerStatus()).toBe('start');
+});
 
 async function openFloatingButton(page: Page): Promise<View> {
   await page.goto(SITE_ORIGIN);
