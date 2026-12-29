@@ -103,6 +103,23 @@ describe('buildCrew', () => {
     expect(ann?.monthMinutes).toBe(480);
   });
 
+  it("counts a running timer by the server's clock and picks the week by the user's", () => {
+    // monday for the user, still sunday for the server
+    const now = new Date('2026-11-09T00:30:00');
+    const serverNow = new Date('2026-11-08T23:30:00');
+    const running: Tracker = {
+      ...tracker('ann', 'p1', '2026-11-09', 0, 'new'),
+      isLive: true,
+      liveStatus: 'start',
+      startLiveDate: new Date('2026-11-08T23:00:00').toISOString()
+    };
+
+    const { members } = buildCrew({ ...ROWS, trackers: [running, tracker('ann', 'p1', '2026-11-08', 60)] }, now, serverNow);
+
+    expect(members[0].weekMinutesByProject).toEqual({ Atlas: 30 });
+    expect(members[0].monthMinutes).toBe(90);
+  });
+
   it('reads the position from the titles list and allows none', () => {
     expect(ann?.position).toBe('Engineer');
     expect(bob?.position).toBeNull();

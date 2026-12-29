@@ -1,10 +1,16 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { focusManager, QueryClient, QueryObserver, type QueryObserverOptions } from '@tanstack/react-query';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getTrackerReviews } from './queries';
+import { getTrackerReviews, useTrackers } from './queries';
 
 const createBrowserClient = vi.hoisted(() => vi.fn());
+const useQuery = vi.hoisted(() => vi.fn());
 
 vi.mock('@/lib/supabase/client', () => ({ createBrowserClient }));
+vi.mock('@tanstack/react-query', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tanstack/react-query')>()),
+  useQuery
+}));
 
 interface QueryResult {
   data: unknown[] | null;
@@ -77,5 +83,33 @@ describe('getTrackerReviews', () => {
       message: 'Permission denied',
       statusCode: 403
     });
+  });
+});
+
+describe('useTrackers', () => {
+  afterEach(() => {
+    focusManager.setFocused(undefined);
+  });
+
+  it('reads the list again when the tab gets focus, even while the cached list is still fresh', async () => {
+    useTrackers();
+    const options = useQuery.mock.calls[0][0] as QueryObserverOptions;
+    const queryFn = vi.fn().mockResolvedValue([]);
+    // same defaults as QueryProvider: without its own setting the list would not be read again
+    const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 60_000, refetchOnWindowFocus: false } } });
+    queryClient.setQueryData(options.queryKey!, []);
+    queryClient.mount();
+    const unsubscribe = new QueryObserver(queryClient, { ...options, queryFn }).subscribe(() => undefined);
+
+    expect(queryFn).not.toHaveBeenCalled();
+
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+
+    await vi.waitFor(() => expect(queryFn).toHaveBeenCalledTimes(1));
+
+    unsubscribe();
+    queryClient.unmount();
+    queryClient.clear();
   });
 });

@@ -35,8 +35,8 @@ function TrackerWorkspaceContent({ header, isReadOnly }: TrackerWorkspaceProps) 
   const { data: trackers = [], isLoading, error, refetch } = useTrackers();
   const runningStartDate =
     trackers.find((tracker) => isLiveTrackerActive(tracker) && tracker.liveStatus === 'start')?.startLiveDate ?? null;
-  const now = useLiveMinuteNow(runningStartDate);
-  const minutesByDate = sumMinutesByDate(trackers, now);
+  const { now, serverNow } = useLiveMinuteNow(runningStartDate);
+  const minutesByDate = sumMinutesByDate(trackers, serverNow);
   const leaveRequestsQuery = useMyLeaveRequests();
   const leaveAllowancesQuery = useMyLeaveAllowances();
   const leaveRequests = leaveRequestsQuery.data ?? [];
@@ -73,6 +73,7 @@ function TrackerWorkspaceContent({ header, isReadOnly }: TrackerWorkspaceProps) 
             minutesByDate={minutesByDate}
             leaveByDate={leaveByDate}
             now={now}
+            serverNow={serverNow}
             isLoading={isLoading}
             error={error}
             onRetry={handleRetry}
@@ -99,6 +100,7 @@ function TrackerWorkspaceContent({ header, isReadOnly }: TrackerWorkspaceProps) 
           trackers={trackers}
           leaveByDate={leaveByDate}
           now={now}
+          serverNow={serverNow}
           isLoading={isLoading}
           error={error}
         />

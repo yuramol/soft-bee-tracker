@@ -11,6 +11,7 @@ import { mapAvatarUpdateToUserRow, mapProfileUpdateToUserRow, mapUserRowToProfil
 import { AVATAR_BUCKET, buildAvatarPath, validateAvatarFile } from '@/lib/avatar/avatar';
 import { getWeakPasswordMessage } from '@/lib/password/weak-password-message';
 import { createBrowserClient } from '@/lib/supabase/client';
+import { clearExtensionSession } from '@/lib/extension/publish-session';
 import { clearSupabaseAuthCookies } from '@/lib/supabase/cookies';
 import { resetClientState } from '@/lib/api/reset-client-state';
 import type {
@@ -95,6 +96,7 @@ export async function signOutUser(): Promise<void> {
   }
 
   clearSupabaseAuthCookies();
+  await clearExtensionSession();
 }
 
 export function useSignOut(options?: UseAuthMutationOptions) {

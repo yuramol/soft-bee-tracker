@@ -16,12 +16,13 @@ import {
   trackerFormSchema,
   type TrackerFormValues
 } from '@/lib/schemas/tracker-form.schema';
+import { getServerNow } from '@/lib/tracker/server-clock';
 import content from '../content.json';
 
 export function FinishLiveTrackerDialog({ tracker, open, onOpenChange }: FinishLiveTrackerDialogProps) {
   const { data: projects = [], isLoading: isLoadingProjects, error: projectsError } = useProjects(open);
   const form = useForm<TrackerFormValues>({
-    defaultValues: liveTrackerToFormValues(tracker, new Date()),
+    defaultValues: liveTrackerToFormValues(tracker, getServerNow()),
     resolver: zodResolver(trackerFormSchema)
   });
   const finishTracker = useFinishLiveTracker({ onSuccess: handleSaved });

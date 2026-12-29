@@ -27,6 +27,9 @@ if (process.env.CI) {
 
 export default defineConfig({
   testDir: './e2e',
+  // run by playwright.extension.config.ts, without the website
+  testIgnore: 'extension/**',
+  globalSetup: './e2e/live-tracker/build-harness.ts',
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,

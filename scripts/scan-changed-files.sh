@@ -41,13 +41,32 @@ echo "Scanning $(echo "$CHANGED" | wc -l | tr -d ' ') changed JS/TS files..."
 # shellcheck source=scripts/suspicious-code-patterns.sh
 source "$(dirname "${BASH_SOURCE[0]}")/suspicious-code-patterns.sh"
 
+ALLOWLIST="$(dirname "${BASH_SOURCE[0]}")/suspicious-code-allowlist.txt"
+
+# Matches the whole "path|pattern|line" entry as plain text. A missing list allows nothing.
+function is_allowed() {
+  grep -Fxq -e "$1|$2|$3" "$ALLOWLIST"
+}
+
 while IFS= read -r f; do
   [ -f "$f" ] || continue
   for pat in "${MALICIOUS_PATTERNS[@]}"; do
     HITS=$(grep -En "$pat" "$f" 2>/dev/null || true)
-    if [ -n "$HITS" ]; then
+    [ -n "$HITS" ] || continue
+
+    BLOCKED=""
+    while IFS= read -r hit; do
+      # Hits look like "12:code"; the list holds only the code, so moved lines still match.
+      if is_allowed "$f" "$pat" "${hit#*:}"; then
+        echo "ℹ️  $f:${hit%%:*} — allowed by $(basename "$ALLOWLIST"): $pat"
+      else
+        BLOCKED+="$hit"$'\n'
+      fi
+    done <<< "$HITS"
+
+    if [ -n "$BLOCKED" ]; then
       emit_error "$f" "suspicious pattern: $pat"
-      echo "$HITS"
+      printf '%s' "$BLOCKED"
       EXIT_CODE=1
     fi
   done
@@ -61,6 +80,6 @@ while IFS= read -r f; do
 done <<< "$CHANGED"
 
 if [ "$EXIT_CODE" -eq 0 ]; then
-  echo "✅ No suspicious patterns in changed files."
+  echo "✅ No unapproved suspicious patterns in changed files."
 fi
 exit "$EXIT_CODE"

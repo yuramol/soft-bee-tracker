@@ -26,3 +26,6 @@ test-results/
 blob-report/
 .claude/settings.local.json
 .cursor/mcp.json
+extension/dist
+extension/dist-e2e
+!extension/.env.example

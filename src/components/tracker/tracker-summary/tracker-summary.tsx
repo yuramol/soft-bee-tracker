@@ -19,10 +19,10 @@ import type { LeaveType } from '@/lib/api/leave';
 import type { ApiError } from '@/types/api-error';
 import content from '../content.json';
 
-export function TrackerSummary({ period, onPeriodChange, trackers, leaveByDate, now, isLoading, error }: TrackerSummaryProps) {
+export function TrackerSummary({ period, onPeriodChange, trackers, leaveByDate, now, serverNow, isLoading, error }: TrackerSummaryProps) {
   const { data: projects = [] } = useProjects();
   const range = getPeriodRange(now, period);
-  const summary = summarizeTrackersByProject(trackers, range, now);
+  const summary = summarizeTrackersByProject(trackers, range, serverNow);
   const leaveDays = [...leaveByDate.keys()].filter((key) => isDateKeyInRange(key, range)).length;
   const projectNames = new Map(projects.map((project) => [project.id, project.name]));
 
@@ -124,6 +124,7 @@ interface TrackerSummaryProps {
   trackers: Tracker[];
   leaveByDate: Map<string, LeaveType>;
   now: Date;
+  serverNow: Date;
   isLoading: boolean;
   error: ApiError | null;
 }

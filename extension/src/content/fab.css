@@ -1,0 +1,282 @@
+.mount {
+  all: initial;
+  display: block;
+}
+
+.dock {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  overflow: visible;
+  color: #1b1c23;
+  font-family: Fixel, 'Avenir Next', 'Segoe UI', sans-serif;
+  font-size: 14px;
+  line-height: 1.3;
+  -webkit-font-smoothing: antialiased;
+}
+
+.fab {
+  --fab-ring: #1b1c23;
+  position: relative;
+  display: grid;
+  width: 52px;
+  height: 52px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: #1b1c23;
+  color: #c3ff00;
+  box-shadow:
+    0 12px 32px rgb(27 28 35 / 28%),
+    0 0 0 2px var(--fab-ring);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.fab-mark {
+  display: grid;
+  place-items: center;
+}
+
+.fab-logo {
+  display: block;
+}
+
+.fab-arrow {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: block;
+  overflow: visible;
+  opacity: 1;
+  border-radius: 999px;
+  color: var(--fab-ring);
+  transition:
+    transform 180ms ease,
+    color 180ms ease,
+    filter 180ms ease;
+}
+
+.fab-arrow-ring {
+  stroke-width: 2;
+}
+
+.fab-arrow-spark {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.fab:hover:not([data-dragging='true']):not([data-tracking='true']) .fab-arrow {
+  transform: scale(1.06);
+}
+
+/* lime glow protrudes from under play on exposed bottom/right */
+.fab[data-tracking='true']:not([data-dragging='true']) .fab-arrow {
+  animation: fab-arrow-glow 1.8s ease-in-out infinite;
+}
+
+.fab[data-tracking='true']:not([data-dragging='true']) .fab-arrow-spark {
+  opacity: 1;
+  /* 80° segment · 5° steps (smoother than width) */
+  animation: fab-arrow-spark 3s steps(72) infinite;
+}
+
+.fab[data-dragging='true'] {
+  cursor: grabbing;
+  animation: none;
+}
+
+.fab[data-signed-out='true']:not([data-dragging='true']) {
+  animation: nudge 2.6s ease-in-out infinite;
+}
+
+.fab[data-tracking='true']:not([data-dragging='true']) {
+  /* black border + soft lime glow (no hard green ring) */
+  box-shadow:
+    0 12px 32px rgb(27 28 35 / 28%),
+    0 0 0 2px var(--fab-ring),
+    0 0 20px rgb(195 255 0 / 50%),
+    4px 6px 22px rgb(195 255 0 / 35%);
+  animation: fab-pulse 1.8s ease-in-out infinite;
+}
+
+.fab:hover:not([data-dragging='true']) {
+  transform: translateY(-1px);
+}
+
+.fab:active:not([data-dragging='true']) {
+  transform: translateY(0) scale(0.98);
+}
+
+.fab:focus-visible {
+  outline: 2px solid #c3ff00;
+  outline-offset: 3px;
+}
+
+.panel-frame,
+.panel-blocked {
+  position: absolute;
+  top: 0;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  box-shadow: 0 12px 32px rgb(27 28 35 / 18%);
+  animation: slide-in 180ms ease;
+}
+
+.panel-frame {
+  display: block;
+  width: 320px;
+  height: 52px;
+  /* Above the button. Its glow reaches the panel, and Chrome would report the panel as covered (useCoverGuard). */
+  z-index: 1;
+  /* Must match panel.css. If the two differ, Chrome paints the iframe opaque. */
+  color-scheme: light;
+}
+
+.panel-frame[data-ready='false'] {
+  visibility: hidden;
+  animation: none;
+}
+
+.panel-frame[data-mode='live'] {
+  /* Centers the strip on the button, whether it opens upward or downward. */
+  margin-block: 2px;
+  /* match site live widget: rounded-2xl = radius * 1.8 */
+  border-radius: 1.8rem;
+  box-shadow:
+    0 4px 8px rgb(27 28 35 / 6%),
+    0 20px 40px rgb(27 28 35 / 12%),
+    0 0 0 1px rgb(27 28 35 / 10%);
+}
+
+/* a dialog covers the page whatever side the button is on */
+.panel-frame[data-kind='dialog'] {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  width: 100vw;
+  height: 100vh;
+  border-radius: 0;
+  box-shadow: none;
+  animation: none;
+}
+
+.panel-blocked {
+  width: max-content;
+  min-height: 52px;
+  margin: 0;
+  padding: 10px 16px;
+  background: #ffffff;
+  color: #1b1c23;
+  font-weight: 600;
+}
+
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.dock[data-side='start'] .panel-frame:not([data-kind='dialog']),
+.dock[data-side='start'] .panel-blocked {
+  animation-name: slide-in-start;
+}
+
+@keyframes slide-in-start {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes nudge {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes fab-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow:
+      0 12px 32px rgb(27 28 35 / 28%),
+      0 0 0 2px var(--fab-ring, #1b1c23),
+      0 0 20px rgb(195 255 0 / 50%),
+      4px 6px 22px rgb(195 255 0 / 35%);
+  }
+
+  50% {
+    transform: scale(1.04);
+    box-shadow:
+      0 14px 36px rgb(27 28 35 / 28%),
+      0 0 0 2px var(--fab-ring, #1b1c23),
+      0 0 28px rgb(195 255 0 / 65%),
+      5px 8px 28px rgb(195 255 0 / 45%);
+  }
+}
+
+@keyframes fab-arrow-glow {
+  0%,
+  100% {
+    filter: drop-shadow(3px 4px 8px rgb(195 255 0 / 55%));
+  }
+
+  50% {
+    filter: drop-shadow(4px 6px 14px rgb(195 255 0 / 75%));
+  }
+}
+
+@keyframes fab-arrow-spark {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fab,
+  .fab-arrow,
+  .fab-arrow-spark,
+  .panel-frame,
+  .panel-blocked {
+    animation: none;
+  }
+
+  .fab:hover,
+  .fab:active,
+  .fab[data-tracking='true'] {
+    transform: none;
+  }
+}
+
+/* The host is fixed, so Chrome would repeat the button on every printed page. Its inline !important styles beat any rule on the host. */
+@media print {
+  .mount {
+    display: none;
+  }
+}

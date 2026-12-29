@@ -81,6 +81,7 @@ Created by `supabase/seeds/01_users.sql` on every `yarn sb:reset`. Local only â€
 | `yarn lint:fix` | Auto-fix ESLint issues |
 | `yarn test` | Run the Vitest test suite |
 | `yarn test:e2e` / `yarn test:e2e:ui` | Run Playwright E2E tests (headless / UI mode) |
+| `yarn test:e2e:extension` | Build the Chrome extension and run its Playwright tests; needs no website or Supabase |
 | `yarn sb:start` / `yarn sb:stop` | Start / stop the local Supabase stack (Docker) |
 | `yarn sb:status` | Show local URLs and keys |
 | `yarn sb:reset` | Recreate the local DB: apply all migrations, then seeds |
