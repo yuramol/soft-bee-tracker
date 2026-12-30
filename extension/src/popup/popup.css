@@ -21,6 +21,34 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* As tall as the signed-in popup, so the window does not resize a moment after it opens. */
+.popup[data-empty] {
+  min-height: 228px;
+}
+
+.popup-content {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: fade-in 160ms ease;
+}
+
+/* As tall as the account and the timer card that replace it. */
+.popup-loading {
+  display: grid;
+  height: 102.4px;
+  place-items: center;
+}
+
+.spinner {
+  width: 28px;
+  height: 28px;
+  border: 3px solid rgb(27 28 35 / 12%);
+  border-top-color: #1b1c23;
+  border-radius: 50%;
+  animation: spin 800ms linear infinite;
+}
+
 .popup *,
 .popup *::before,
 .popup *::after {
@@ -114,6 +142,8 @@ body {
   align-items: center;
   gap: 8px;
   min-width: 0;
+  /* The same in every mode, so the popup keeps its height when one replaces another. */
+  min-height: 52px;
   background: #ffffff;
   box-shadow:
     0 4px 8px rgb(27 28 35 / 6%),
@@ -123,7 +153,6 @@ body {
 
 .tracker-card[data-mode='idle'] {
   justify-content: space-between;
-  min-height: 52px;
   padding: 8px 8px 8px 16px;
   border-radius: 16px;
 }
@@ -439,6 +468,18 @@ body {
   cursor: not-allowed;
 }
 
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @keyframes pulse {
   0%,
   100% {
@@ -451,7 +492,13 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .popup-content,
   .pulse {
     animation: none;
+  }
+
+  /* Without any motion it would look stuck. */
+  .spinner {
+    animation: pulse 1.4s ease-in-out infinite;
   }
 }

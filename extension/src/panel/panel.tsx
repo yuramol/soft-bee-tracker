@@ -7,12 +7,14 @@ import { formatDuration, formatStopwatch, formatText, formatTimerLabel, getLiveE
 import { readFrameMessage, type PanelFrameState, type PanelLayout } from '../messaging/panel';
 import { signedInLabel } from '../shared/display-name';
 import { saveFabVisible } from '../shared/fab-visibility';
-import type { CreateTrackerInput, Tracker, TrackerProject } from '../shared/tracker';
+import type { CreateTrackerInput, Tracker } from '../shared/tracker';
 import type { AuthState } from '../shared/types';
 import content from '../ui/content.json';
 import { useAuthController } from '../ui/use-auth-controller';
+import { useFontLoaded } from '../ui/use-font-loaded';
 import { useNow } from '../ui/use-now';
 import { usePauseResumeButton } from '../ui/use-pause-resume-button';
+import { useProjectName } from '../ui/use-project-name';
 import { useTrackerController } from '../ui/use-tracker-controller';
 import { sendPanelMessage } from './host-connection';
 import { useCoverGuard } from './use-cover-guard';
@@ -32,14 +34,17 @@ export function Panel({ port, initialFrame }: PanelProps) {
   const isSignedIn = state?.status === 'signed-in';
   const tracker = useTrackerController(Boolean(isSignedIn));
   const frame = useFrameState(port, initialFrame);
+  const frameShape = useFrameShape(frame);
   const [isStartOpen, setIsStartOpen] = useState(false);
   // the timer each dialog was opened for; null while that dialog is closed
   const [finishTrackerId, setFinishTrackerId] = useState<string | null>(null);
   const [discardTrackerId, setDiscardTrackerId] = useState<string | null>(null);
   const stripRef = useRef<HTMLElement | null>(null);
   const activeTrackerId = tracker.tracker?.id ?? null;
-  const project = useProjectName(tracker.tracker?.projectId ?? null, tracker.loadProjects);
-  const isContentReady = authError !== null || (state !== null && !tracker.isLoading && (tracker.tracker === null || project.isLoaded));
+  const project = useProjectName(tracker.tracker?.projectId ?? null, isSignedIn, tracker.loadProjects);
+  const isFontLoaded = useFontLoaded();
+  const isAccountReady = authError !== null || (state !== null && !tracker.isLoading && project.isLoaded);
+  const isContentReady = isAccountReady && isFontLoaded;
   // Stays true after the first load, so later changes never bring the loading text back.
   const [isSettled, setIsSettled] = useState(isContentReady);
   const isRevealDue = useDelayPassed(LOADING_REVEAL_MS);
@@ -66,11 +71,14 @@ export function Panel({ port, initialFrame }: PanelProps) {
 
   const isDialogOpen = isStartOpen || ((isFinishOpen || isDiscardOpen) && tracker.tracker !== null);
   // The iframe changes shape a moment after the panel asks for it. Nothing shows in the wrong shape.
-  const isDialogShown = isDialogOpen && frame.kind === 'dialog';
-  const isStripHidden = isDialogOpen || frame.kind === 'dialog';
+  // Right after the resize Chrome can still crop the iframe to its old size, so the dialog waits for one more paint.
+  const isDialogShown = useIsPainted(isDialogOpen && frameShape === 'dialog');
+  const isStripHidden = isDialogOpen || frameShape !== 'strip';
+  // Asked for any sooner, the larger iframe would still show the strip, in the corner of the page.
+  const isDialogRequested = useIsPainted(isDialogOpen);
 
   // Each loading step has its own width. Shown one by one, they make the panel blink and jump sideways.
-  useReportedLayout(port, stripRef, isDialogOpen, isSettled || isRevealDue);
+  useReportedLayout(port, stripRef, isDialogRequested, isSettled || isRevealDue);
 
   const refusal = useCoverGuard(getShownSurface(isDialogShown, isStripHidden));
   const notice = refusal ? REFUSAL_MESSAGES[refusal] : (authError ?? tracker.error);
@@ -236,7 +244,7 @@ export function Panel({ port, initialFrame }: PanelProps) {
       {isDialogShown && isDiscardOpen && tracker.tracker ? (
         <DiscardConfirm
           tracker={tracker.tracker}
-          loadProjects={tracker.loadProjects}
+          projectName={project.name}
           isBusy={tracker.isBusy}
           notice={notice}
           onConfirm={handleDiscardConfirm}
@@ -450,11 +458,10 @@ function ActiveTrackerStrip({ tracker, projectName, isBusy, onPauseResume, onSto
   );
 }
 
-function DiscardConfirm({ tracker, loadProjects, isBusy, notice, onConfirm, onClose }: DiscardConfirmProps) {
+function DiscardConfirm({ tracker, projectName, isBusy, notice, onConfirm, onClose }: DiscardConfirmProps) {
   const isRunning = tracker.liveStatus === 'start';
   const now = useNow(isRunning);
   const elapsedSeconds = getLiveElapsedSeconds(tracker, now);
-  const { name: projectName } = useProjectName(tracker.projectId, loadProjects);
 
   const description =
     tracker.durationMinutes > 0
@@ -532,43 +539,6 @@ function CloseIcon() {
   );
 }
 
-function useProjectName(projectId: string | null, loadProjects: () => Promise<TrackerProject[]>): ProjectName {
-  const [loaded, setLoaded] = useState<LoadedProjectName | null>(null);
-
-  useEffect(() => {
-    if (projectId === null) {
-      return;
-    }
-
-    let isCurrent = true;
-
-    function applyName(id: string, name: string) {
-      if (isCurrent) {
-        setLoaded({ projectId: id, name });
-      }
-    }
-
-    void loadProjects()
-      .then((projects) => {
-        applyName(projectId, projects.find((item) => item.id === projectId)?.name ?? content.fallbackProjectName);
-      })
-      .catch(() => {
-        applyName(projectId, content.fallbackProjectName);
-      });
-
-    return () => {
-      isCurrent = false;
-    };
-  }, [loadProjects, projectId]);
-
-  // A name loaded for another project does not count.
-  if (loaded === null || loaded.projectId !== projectId) {
-    return { name: content.fallbackProjectName, isLoaded: false };
-  }
-
-  return { name: loaded.name, isLoaded: true };
-}
-
 function useFrameState(port: chrome.runtime.Port, initialFrame: PanelFrameState): PanelFrameState {
   const [frame, setFrame] = useState(initialFrame);
 
@@ -588,6 +558,64 @@ function useFrameState(port: chrome.runtime.Port, initialFrame: PanelFrameState)
   return frame;
 }
 
+/**
+ * The shape the panel can draw in now; null while the iframe changes it. The content script's message
+ * and the new size come separately, in any order, so the message alone doesn't mean the iframe has resized.
+ */
+function useFrameShape({ kind, availableWidth }: PanelFrameState): PanelLayout['kind'] | null {
+  const viewportWidth = useViewportWidth();
+  const [shape, setShape] = useState<PanelLayout['kind']>('strip');
+  // A strip never gets wider than the free width, and a dialog is as wide as the page, which is always more.
+  const sizedFor = viewportWidth > availableWidth ? 'dialog' : 'strip';
+
+  // Only a change of shape waits for the size. Resizing the window must not close an open dialog.
+  if (shape !== kind && sizedFor === kind) {
+    setShape(kind);
+  }
+
+  return shape === kind ? shape : null;
+}
+
+/** Changes only on `resize`. `innerWidth` can be new a moment earlier, while Chrome still draws the iframe at its old size. */
+function useViewportWidth(): number {
+  const [width, setWidth] = useState(() => window.innerWidth);
+
+  useEffect(() => {
+    function handleResize() {
+      setWidth(window.innerWidth);
+    }
+
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  return width;
+}
+
+/** True once the screen shows what was rendered when `isActive` turned true. */
+function useIsPainted(isActive: boolean): boolean {
+  const [isPainted, setIsPainted] = useState(false);
+
+  if (!isActive && isPainted) {
+    setIsPainted(false);
+  }
+
+  useEffect(() => {
+    if (!isActive) {
+      return;
+    }
+
+    // The first callback runs before the paint, the second one after it.
+    let request = requestAnimationFrame(() => {
+      request = requestAnimationFrame(() => setIsPainted(true));
+    });
+
+    return () => cancelAnimationFrame(request);
+  }, [isActive]);
+
+  return isActive && isPainted;
+}
+
 function useDelayPassed(delayMs: number): boolean {
   const [hasPassed, setHasPassed] = useState(false);
 
@@ -603,7 +631,7 @@ function useDelayPassed(delayMs: number): boolean {
 function useReportedLayout(
   port: chrome.runtime.Port,
   stripRef: { current: HTMLElement | null },
-  isDialogOpen: boolean,
+  isDialogRequested: boolean,
   isRevealed: boolean
 ) {
   const reportedRef = useRef('');
@@ -616,7 +644,7 @@ function useReportedLayout(
     }
 
     const { width, height } = strip.getBoundingClientRect();
-    const layout: PanelLayout = isDialogOpen
+    const layout: PanelLayout = isDialogRequested
       ? { kind: 'dialog' }
       : { kind: 'strip', mode: strip.dataset.mode === 'live' ? 'live' : 'idle', width: Math.ceil(width), height: Math.ceil(height) };
     const key = JSON.stringify(layout);
@@ -712,20 +740,9 @@ interface ActiveTrackerStripProps {
 
 interface DiscardConfirmProps {
   tracker: Tracker;
-  loadProjects: () => Promise<TrackerProject[]>;
+  projectName: string;
   isBusy: boolean;
   notice: string | null;
   onConfirm: () => void;
   onClose: () => void;
-}
-
-interface ProjectName {
-  name: string;
-  // true after a failed load too, and then the name is the fallback
-  isLoaded: boolean;
-}
-
-interface LoadedProjectName {
-  projectId: string;
-  name: string;
 }

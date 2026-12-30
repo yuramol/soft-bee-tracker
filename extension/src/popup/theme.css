@@ -3,7 +3,8 @@
   src: url('../../../src/assets/fonts/fixel/fixel-regular.woff2') format('woff2');
   font-weight: 400;
   font-style: normal;
-  font-display: swap;
+  /* The file is in the extension, so it loads at once. With swap the text would jump to its new width. */
+  font-display: block;
 }
 
 @font-face {
@@ -11,5 +12,6 @@
   src: url('../../../src/assets/fonts/fixel/fixel-semibold.woff2') format('woff2');
   font-weight: 600;
   font-style: normal;
-  font-display: swap;
+  /* The file is in the extension, so it loads at once. With swap the text would jump to its new width. */
+  font-display: block;
 }

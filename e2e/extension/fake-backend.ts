@@ -18,6 +18,7 @@ export async function startFakeBackend(): Promise<FakeBackend> {
   let clockSkewMs = 0;
   let areTimerReadsFailing = false;
   let responseDelayMs = 0;
+  let startedTimers = 0;
 
   function startTimer(projectName: string): string {
     const sequence = projects.length + 1;
@@ -78,6 +79,24 @@ export async function startFakeBackend(): Promise<FakeBackend> {
 
         sendRows(request, response, activeTimer ? [activeTimer] : []);
         return;
+      case '/rest/v1/rpc/start_live_tracker': {
+        const input = JSON.parse(await readBody(request)) as StartTrackerRpcInput;
+
+        if (activeTimer) {
+          sendJson(response, 400, {
+            code: '23505',
+            message: 'another timer is already active',
+            details: null,
+            hint: 'tracker_live.already_active'
+          });
+          return;
+        }
+
+        startedTimers += 1;
+        activeTimer = buildTimer(`started-timer-${startedTimers}`, input.target_project_id, new Date(Date.now() + clockSkewMs));
+        sendJson(response, 200, activeTimer);
+        return;
+      }
       case '/rest/v1/rpc/finish_live_tracker':
       case '/rest/v1/rpc/discard_live_tracker': {
         const input = JSON.parse(await readBody(request)) as LiveTrackerRpcInput;
@@ -302,6 +321,10 @@ interface TrackerMutation {
   timerId: string;
   description: string | null;
   durationMinutes: number | null;
+}
+
+interface StartTrackerRpcInput {
+  target_project_id: string;
 }
 
 interface LiveTrackerRpcInput {
